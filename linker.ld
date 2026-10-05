@@ -1,33 +1,39 @@
-OUTPUT_FORMAT(elf32-i386)
+/* Layout del kernel para el enlazador. */
+
 ENTRY(_start)
 
 SECTIONS
 {
     . = 1M;
 
-    .multiboot ALIGN(4) :
-    {
-        KEEP(*(.multiboot))
+    .multiboot2 : {
+        KEEP(*(.multiboot2))
     }
 
-    .text ALIGN(4096) :
-    {
-        *(.text*)
+    .text : {
+        *(.text)
+        *(.text.*)
     }
 
-    .rodata ALIGN(4096) :
-    {
-        *(.rodata*)
+    .rodata : {
+        *(.rodata)
+        *(.rodata.*)
     }
 
-    .data ALIGN(4096) :
-    {
-        *(.data*)
+    .data : {
+        *(.data)
+        *(.data.*)
     }
 
-    .bss ALIGN(4096) :
-    {
+    .bss : {
+        *(.bss)
+        *(.bss.*)
         *(COMMON)
-        *(.bss*)
+    }
+
+    /DISCARD/ : {
+        *(.note*)
+        *(.comment)
+        *(.eh_frame*)
     }
 }

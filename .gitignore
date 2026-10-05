@@ -1,2 +1,8 @@
+# Artefactos generados por la compilacion
+build/
+*.o
+*.elf
+*.iso
 
-/build/
+docs/INFORME.md
+README.md
