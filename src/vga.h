@@ -1,4 +1,4 @@
-// Interfaz de salida en modo texto VGA.
+// Interfaz de texto VGA.
 
 #ifndef MINIOS_VGA_H
 #define MINIOS_VGA_H
@@ -27,6 +27,7 @@ enum vga_color {
 void vga_init(void);
 void vga_clear(void);
 void vga_putc(char c);
+void vga_backspace(void);
 void vga_write(const char* str);
 void vga_set_color(enum vga_color fg, enum vga_color bg);
 void vga_write_color(const char* str, enum vga_color fg, enum vga_color bg);

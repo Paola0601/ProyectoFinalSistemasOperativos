@@ -1,4 +1,4 @@
-// Interfaz de salida por el puerto serie COM1.
+// Interfaz del puerto serie COM1.
 
 #ifndef MINIOS_SERIAL_H
 #define MINIOS_SERIAL_H

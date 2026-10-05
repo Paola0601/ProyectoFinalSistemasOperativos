@@ -1,6 +1,6 @@
-// Implementaciones minimas de funciones de memoria.
+// Funciones minimas de memoria y cadenas.
 
-#include "types.h"
+#include "string.h"
 
 void* memcpy(void* dst, const void* src, size_t len)
 {
@@ -31,4 +31,22 @@ int memcmp(const void* a, const void* b, size_t len)
         }
     }
     return 0;
+}
+
+size_t strlen(const char* s)
+{
+    size_t n = 0;
+    while (s[n] != '\0') {
+        n++;
+    }
+    return n;
+}
+
+int strcmp(const char* a, const char* b)
+{
+    while (*a != '\0' && *a == *b) {
+        a++;
+        b++;
+    }
+    return (int)(unsigned char)*a - (int)(unsigned char)*b;
 }

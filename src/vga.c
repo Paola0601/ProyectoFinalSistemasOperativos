@@ -1,6 +1,7 @@
 // Driver minimo de pantalla en modo texto VGA.
 
 #include "vga.h"
+#include "io.h"
 
 #define VGA_WIDTH   80
 #define VGA_HEIGHT  25
@@ -18,6 +19,16 @@ static inline uint16_t vga_entry(unsigned char c, uint8_t color)
 static inline uint8_t vga_entry_color(enum vga_color fg, enum vga_color bg)
 {
     return (uint8_t)(fg | (bg << 4));
+}
+
+// Registros CRTC del cursor: 0x3D4/0x3D5.
+static void vga_update_cursor(void)
+{
+    uint16_t pos = (uint16_t)(vga_row * VGA_WIDTH + vga_col);
+    outb(0x3D4, 0x0F);
+    outb(0x3D5, (uint8_t)(pos & 0xFF));
+    outb(0x3D4, 0x0E);
+    outb(0x3D5, (uint8_t)((pos >> 8) & 0xFF));
 }
 
 static void vga_scroll(void)
@@ -41,6 +52,7 @@ void vga_clear(void)
     }
     vga_row = 0;
     vga_col = 0;
+    vga_update_cursor();
 }
 
 void vga_init(void)
@@ -62,10 +74,12 @@ void vga_putc(char c)
             vga_scroll();
             vga_row = VGA_HEIGHT - 1;
         }
+        vga_update_cursor();
         return;
     }
     if (c == '\r') {
         vga_col = 0;
+        vga_update_cursor();
         return;
     }
 
@@ -78,6 +92,21 @@ void vga_putc(char c)
             vga_row = VGA_HEIGHT - 1;
         }
     }
+    vga_update_cursor();
+}
+
+void vga_backspace(void)
+{
+    if (vga_col > 0) {
+        vga_col--;
+    } else if (vga_row > 0) {
+        vga_row--;
+        vga_col = VGA_WIDTH - 1;
+    } else {
+        return;
+    }
+    VGA_MEMORY[vga_row * VGA_WIDTH + vga_col] = vga_entry(' ', vga_color);
+    vga_update_cursor();
 }
 
 void vga_write(const char* str)
