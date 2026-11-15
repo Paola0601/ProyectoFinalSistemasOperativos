@@ -23,10 +23,13 @@ stack_top:
 .type _start, @function
 _start:
     cli
+    cld
 
     movl $stack_top, %esp
     movl $0, %ebp
 
+    /* Alinear ESP a 16 bytes tras apilar los argumentos. */
+    subl $8, %esp
     pushl %ebx
     pushl %eax
 

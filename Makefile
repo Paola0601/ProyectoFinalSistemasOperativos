@@ -16,6 +16,7 @@ CFLAGS  := -m32 -std=gnu11 -O2 -Wall -Wextra \
            -I$(SRC)
 
 ASFLAGS := -m32
+DEPFLAGS := -MMD -MP
 LDFLAGS := -m elf_i386 -T linker.ld -nostdlib -z noexecstack --no-warn-rwx-segments
 
 C_SOURCES   := $(wildcard $(SRC)/*.c)
@@ -27,11 +28,11 @@ OBJECTS     := $(patsubst $(SRC)/%.c,$(BUILD)/%.o,$(C_SOURCES)) \
 
 all: $(ISO)
 
-$(BUILD)/%.o: $(SRC)/%.c | $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
+$(BUILD)/%.o: $(SRC)/%.c Makefile | $(BUILD)
+	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
-$(BUILD)/%.o: $(SRC)/%.S | $(BUILD)
-	$(CC) $(ASFLAGS) -c $< -o $@
+$(BUILD)/%.o: $(SRC)/%.S Makefile | $(BUILD)
+	$(CC) $(ASFLAGS) $(DEPFLAGS) -c $< -o $@
 
 $(KERNEL): $(OBJECTS) linker.ld | $(BUILD)
 	$(LD) $(LDFLAGS) -o $@ $(OBJECTS)
@@ -58,3 +59,5 @@ clean:
 
 $(BUILD):
 	mkdir -p $(BUILD)
+
+-include $(OBJECTS:.o=.d)
