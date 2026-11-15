@@ -1,6 +1,8 @@
 // Punto de entrada e inicializacion basica del kernel.
 
 #include "types.h"
+#include "gdt.h"
+#include "idt.h"
 #include "vga.h"
 #include "serial.h"
 #include "shell.h"
@@ -20,6 +22,15 @@ void kmain(uint32_t magic, uint32_t mbi)
             __asm__ volatile ("hlt");
         }
     }
+
+    gdt_init();
+    idt_init();
+
+#if defined(MINIOS_TEST_INT3)
+    __asm__ volatile ("int3");
+#elif defined(MINIOS_TEST_UD2)
+    __asm__ volatile ("ud2");
+#endif
 
     shell_run(mbi);
 }

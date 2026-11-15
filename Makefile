@@ -24,12 +24,12 @@ ASM_SOURCES := $(wildcard $(SRC)/*.S)
 OBJECTS     := $(patsubst $(SRC)/%.c,$(BUILD)/%.o,$(C_SOURCES)) \
                $(patsubst $(SRC)/%.S,$(BUILD)/%.o,$(ASM_SOURCES))
 
-.PHONY: all iso run run-nox clean
+.PHONY: all iso run run-nox clean exception-int3 exception-ud2
 
 all: $(ISO)
 
 $(BUILD)/%.o: $(SRC)/%.c Makefile | $(BUILD)
-	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
 $(BUILD)/%.o: $(SRC)/%.S Makefile | $(BUILD)
 	$(CC) $(ASFLAGS) $(DEPFLAGS) -c $< -o $@
@@ -39,6 +39,12 @@ $(KERNEL): $(OBJECTS) linker.ld | $(BUILD)
 	@echo "==> Kernel enlazado: $@"
 
 iso: $(ISO)
+
+exception-int3:
+	$(MAKE) BUILD=$(BUILD)/int3 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_INT3" iso
+
+exception-ud2:
+	$(MAKE) BUILD=$(BUILD)/ud2 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_UD2" iso
 
 $(ISO): $(KERNEL) boot/grub/grub.cfg
 	@rm -rf $(ISODIR)

@@ -1,0 +1,38 @@
+#include "idt.h"
+#include "exceptions.h"
+#include "gdt.h"
+
+struct idt_gate {
+    uint16_t offset_low;
+    uint16_t selector;
+    uint8_t zero;
+    uint8_t attributes;
+    uint16_t offset_high;
+} __attribute__((packed));
+
+struct idt_pointer {
+    uint16_t limit;
+    uint32_t base;
+} __attribute__((packed));
+
+_Static_assert(sizeof(struct idt_gate) == 8, "Tamaño de una puerta IDT i386");
+_Static_assert(sizeof(struct idt_pointer) == 6, "Tamaño del operando de LIDT");
+
+static struct idt_gate idt[256] __attribute__((aligned(8)));
+extern void (*const exception_stubs[X86_EXCEPTION_COUNT])(void);
+
+void idt_init(void)
+{
+    for (size_t i = 0; i < X86_EXCEPTION_COUNT; i++) {
+        uint32_t address = (uint32_t)exception_stubs[i];
+        idt[i] = (struct idt_gate){
+            .offset_low = (uint16_t)address,
+            .selector = GDT_KERNEL_CODE,
+            .attributes = 0x8E, /* Presente, DPL 0, puerta de interrupción de 32 bits. */
+            .offset_high = (uint16_t)(address >> 16),
+        };
+    }
+
+    const struct idt_pointer pointer = { sizeof(idt) - 1, (uint32_t)idt };
+    __asm__ volatile ("lidt %0" : : "m"(pointer) : "memory");
+}
