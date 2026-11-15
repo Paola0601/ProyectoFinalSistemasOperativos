@@ -1,0 +1,54 @@
+import json, socket, subprocess, tempfile, time, pathlib
+
+repo = pathlib.Path(__file__).resolve().parents[1]
+out = repo / 'build/test-results'
+out.mkdir(parents=True, exist_ok=True)
+with tempfile.TemporaryDirectory(prefix='minios-review-') as tmp:
+    sockpath = tmp + '/qmp.sock'
+    serial = pathlib.Path(tmp) / 'serial.log'
+    proc = subprocess.Popen(['qemu-system-i386', '-accel', 'tcg', '-cdrom', str(repo/'build/miniOS.iso'), '-m', '128M', '-display', 'none', '-serial', 'file:'+str(serial), '-qmp', 'unix:'+sockpath+',server=on,wait=off', '-no-reboot'], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        for _ in range(100):
+            if pathlib.Path(sockpath).exists(): break
+            time.sleep(.05)
+        s = socket.socket(socket.AF_UNIX); s.connect(sockpath)
+        f = s.makefile('rwb', buffering=0)
+        f.readline()
+        def qmp(command, arguments=None):
+            f.write((json.dumps({'execute':command, 'arguments':arguments or {}})+'\n').encode())
+            while True:
+                response = json.loads(f.readline())
+                if 'return' in response: return response['return']
+                if 'error' in response: raise RuntimeError(response)
+        qmp('qmp_capabilities')
+        def keys(text):
+            mapping={' ':'spc','\n':'ret','\b':'backspace','\t':'tab'}
+            for c in text:
+                qmp('human-monitor-command', {'command-line':'sendkey '+mapping.get(c,c)+' 10'})
+                time.sleep(.025)
+        time.sleep(2)
+        assert 'miniOS> ' in serial.read_text()
+        results = ['PASS boot: miniOS v0.2 and prompt']
+        cases=[('help\n','Comandos disponibles:'), ('info\n','Entrada        : teclado PS/2, polling'), ('echo hola mundo\n','hola mundo'), ('xyz\n','Comando no reconocido: xyz'), ('\n','miniOS> '), ('   echo   hola\n','hola'), ('echo\n','miniOS> '), ('echo holx\ba\n','hola'), ('clear\n','\x1b[2J\x1b[H'), ('echo '+'a'*122+'Z\n','a'*122), ('echo fin\n','fin'), ('echo\thola\n','hola')]
+        for text, expected in cases:
+            before=len(serial.read_bytes()); keys(text); time.sleep(.08)
+            response=serial.read_bytes()[before:].decode(errors='replace')
+            assert expected in response, (repr(text),repr(response))
+            assert response.endswith('miniOS> '), repr(response)
+            if text in ['echo hola mundo\n', 'echo holx\ba\n', '   echo   hola\n', 'echo fin\n', 'echo\thola\n']:
+                wanted = 'hola mundo' if text == 'echo hola mundo\n' else ('fin' if text == 'echo fin\n' else 'hola')
+                assert '\n'+wanted+'\nminiOS> ' in response, repr(response)
+            if text.startswith('echo '+'a'*122):
+                assert 'Z' not in response
+            results.append('PASS '+repr(text[:45])+(' [127-char limit, excess ignored]' if len(text)>127 else ''))
+        qmp('human-monitor-command', {'command-line':'info registers'})
+        registers=qmp('human-monitor-command', {'command-line':'info registers'})
+        (out/'qemu-registers.txt').write_text(registers)
+        (out/'qemu-serial.log').write_bytes(serial.read_bytes())
+        (out/'qemu-results.txt').write_text('\n'.join(results)+'\n')
+        print('\n'.join(results))
+        qmp('quit')
+        proc.wait(timeout=5)
+    finally:
+        if proc.poll() is None:
+            proc.terminate(); proc.wait(timeout=5)
