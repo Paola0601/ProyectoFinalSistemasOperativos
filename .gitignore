@@ -4,5 +4,4 @@ build/
 *.elf
 *.iso
 
-README.md
 docs/INFORME.md
