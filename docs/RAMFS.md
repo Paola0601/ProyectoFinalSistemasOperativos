@@ -1,0 +1,70 @@
+# RAMFS: archivos en memoria - Paola, 16/11/2026
+
+## Alcance
+
+Sistema de archivos plano en RAM: 16 archivos, nombres ASCII de 1 a 31
+caracteres (letras, numeros, punto, guion y guion bajo), hasta 256 bytes por
+archivo. No admite nombres . o .. ni directorios. Diferencia mayusculas.
+Usa almacenamiento estatico .bss: no depende de malloc, procesos ni del
+asignador de Romina. Todos los archivos desaparecen al reiniciar.
+
+No hay persistencia en disco, descriptores abiertos, permisos ni VFS generico
+con puntos de montaje. La API no es segura para concurrencia ni IRQ: coordinar
+un bloqueo cuando se integren threads. El almacenamiento .bss forma parte del
+kernel y debe quedar reservado al implementar el gestor de memoria.
+
+## Comandos
+
+```
+ls
+touch nota
+write nota hola equipo
+cat nota
+ls
+rm nota
+cat nota
+```
+
+touch crea un archivo vacio y rechaza duplicados. write reemplaza por completo
+el contenido de un archivo existente, sin crearlo; write nota lo vacia. cat
+imprime exactamente su contenido y luego un salto. ls muestra nombres/tamanos
+y rm libera el slot. Crear un archivo nuevo reutiliza slots libres.
+El registro hace que los cinco comandos aparezcan automaticamente en help.
+
+La shell limita toda la linea a 127 caracteres, asi que no permite escribir
+los 256 bytes en una sola orden; la capacidad completa se prueba mediante la
+API. No hay comillas, escapes, redireccion ni append. No usar texto binario con
+controles de terminal desde la shell; la API si guarda bytes y longitud.
+
+## API
+
+ramfs_init vacia el sistema (solo al arrancar); create/write/read/remove operan
+por nombre. stat permite recorrer slots y copia nombre y tamano. read devuelve
+la longitud requerida; con buffer insuficiente devuelve TOO_LARGE sin copiar.
+No agrega terminador NUL. write valida antes de modificar y no trunca ante
+errores. Errores: INVALID, EXISTS, NOT_FOUND, FULL y TOO_LARGE (ramfs.h).
+
+kernel.c solo agrega inicializacion/registro antes de shell_run; no modifica
+excepciones, planificacion, interrupciones ni memoria de otros integrantes.
+
+## Pruebas
+
+make -B
+python3 tests/test_ramfs.py
+python3 tests/test_registry.py
+python3 tests/qemu_smoke.py
+python3 tests/qemu_ramfs.py
+
+Las pruebas API verifican nombres y limites, duplicados, datos binarios,
+lecturas pequenas, sobrescritura, escritura fallida sin cambios, capacidad,
+borrado/reutilizacion y reinicializacion. QEMU prueba comandos reales por PS/2
+y verifica salida COM1, errores y tabla llena. No valida apariencia visual ni
+persistencia en un disco: no se implementa almacenamiento persistente.
+
+## Resultado observado: 16/11/2026
+
+Compilacion completa sin advertencias C; Multiboot2 reconocido. API RAMFS y
+registro: PASS. Shell original: arranque + 12 casos PASS. RAMFS en QEMU:
+32 casos PASS, incluidos tabla llena, eliminacion y reutilizacion. Evidencia
+en build/test-results/ramfs-results.txt y ramfs-serial.log. La prueba de nombre
+con slash usa el scancode PS/2 slash; no escribe por la entrada serie.
