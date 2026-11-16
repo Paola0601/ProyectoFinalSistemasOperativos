@@ -14,6 +14,7 @@ struct ramfs_info { char name[RAMFS_NAME_MAX + 1]; size_t size; };
 void ramfs_init(void);
 int ramfs_create(const char* name);
 int ramfs_write(const char* name, const void* data, size_t size);
+int ramfs_append(const char* name, const void* data, size_t size);
 int ramfs_read(const char* name, void* buffer, size_t capacity, size_t* size);
 int ramfs_remove(const char* name);
 int ramfs_stat(size_t slot, struct ramfs_info* info);

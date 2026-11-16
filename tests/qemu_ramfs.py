@@ -30,6 +30,24 @@ with tempfile.TemporaryDirectory(prefix='minios-review-') as tmp:
         assert 'miniOS> ' in serial.read_text()
         results = ['PASS boot: miniOS v0.2 and prompt']
         cases=[('help\n', 'touch -'), ('ls\n', 'RAMFS vacio'), ('touch nota\n', 'OK'), ('touch nota\n', 'ERROR: el archivo ya existe'), ('write nota hola equipo\n', 'OK'), ('cat nota\n', '\nhola equipo\nminiOS> '), ('ls\n', 'nota  11 bytes'), ('write nota\n', 'OK'), ('cat nota\n', '\n\nminiOS> '), ('touch a/b\n', 'ERROR: nombre o argumentos invalidos'), ('rm nota\n', 'OK'), ('cat nota\n', 'ERROR: archivo no encontrado'), ('touch f0\n', 'OK'), ('touch f1\n', 'OK'), ('touch f2\n', 'OK'), ('touch f3\n', 'OK'), ('touch f4\n', 'OK'), ('touch f5\n', 'OK'), ('touch f6\n', 'OK'), ('touch f7\n', 'OK'), ('touch f8\n', 'OK'), ('touch f9\n', 'OK'), ('touch f10\n', 'OK'), ('touch f11\n', 'OK'), ('touch f12\n', 'OK'), ('touch f13\n', 'OK'), ('touch f14\n', 'OK'), ('touch f15\n', 'OK'), ('touch extra\n', 'ERROR: RAMFS lleno'), ('rm f0\n', 'OK'), ('touch extra\n', 'OK'), ('cat extra\n', '\n\nminiOS> ')]
+        cases += [
+            ('append extra hola\n', 'OK'),
+            ('append extra mundo\n', 'OK'),
+            ('cat extra\n', '\nholamundo\nminiOS> '),
+            ('append extra\n', 'OK'),
+            ('append falta texto\n', 'ERROR: archivo no encontrado'),
+            ('append\n', 'Uso: append nombre [texto]'),
+            ('write extra hola\n', 'OK'),
+            ('cat extra\n', '\nhola\nminiOS> '),
+            ('write extra\n', 'OK'),
+            ('append extra ' + 'a'*100 + '\n', 'OK'),
+            ('append extra ' + 'a'*100 + '\n', 'OK'),
+            ('append extra ' + 'b'*57 + '\n', 'ERROR: capacidad insuficiente'),
+            ('cat extra\n', '\n' + 'a'*200 + '\nminiOS> '),
+            ('append extra ' + 'b'*56 + '\n', 'OK'),
+            ('append extra x\n', 'ERROR: capacidad insuficiente'),
+            ('cat extra\n', '\n' + 'a'*200 + 'b'*56 + '\nminiOS> '),
+        ]
         for text, expected in cases:
             before=len(serial.read_bytes()); keys(text); time.sleep(.08)
             response=serial.read_bytes()[before:].decode(errors='replace')

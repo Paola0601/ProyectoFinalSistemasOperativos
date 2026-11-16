@@ -29,11 +29,11 @@ touch crea un archivo vacio y rechaza duplicados. write reemplaza por completo
 el contenido de un archivo existente, sin crearlo; write nota lo vacia. cat
 imprime exactamente su contenido y luego un salto. ls muestra nombres/tamanos
 y rm libera el slot. Crear un archivo nuevo reutiliza slots libres.
-El registro hace que los cinco comandos aparezcan automaticamente en help.
+El registro hace que los seis comandos aparezcan automaticamente en help.
 
 La shell limita toda la linea a 127 caracteres, asi que no permite escribir
 los 256 bytes en una sola orden; la capacidad completa se prueba mediante la
-API. No hay comillas, escapes, redireccion ni append. No usar texto binario con
+API. No hay comillas, escapes ni redireccion. No usar texto binario con
 controles de terminal desde la shell; la API si guarda bytes y longitud.
 
 ## API
@@ -68,3 +68,17 @@ registro: PASS. Shell original: arranque + 12 casos PASS. RAMFS en QEMU:
 32 casos PASS, incluidos tabla llena, eliminacion y reutilizacion. Evidencia
 en build/test-results/ramfs-results.txt y ramfs-serial.log. La prueba de nombre
 con slash usa el scancode PS/2 slash; no escribe por la entrada serie.
+
+## Append
+
+`append nombre texto` concatena bytes al final de un archivo existente. No
+inserta espacios ni saltos de linea automaticamente: write nota hola seguido
+de append nota mundo produce holamundo. Los separadores iniciales del texto
+se omiten, igual que en write. append nota sin texto no cambia el contenido.
+No crea archivos inexistentes. Si no cabe todo, devuelve un error y conserva
+contenido y tamano anteriores. La API ramfs_append admite datos binarios y
+comprueba espacio restante sin sumar longitudes potencialmente desbordadas.
+
+Pruebas adicionales: concatenacion, vacio, inexistente, punteros invalidos,
+longitud extrema, limite exacto de 256 y rechazo sin modificacion. QEMU
+comprueba tambien la ayuda de uso, 200 bytes acumulados y limite exacto.

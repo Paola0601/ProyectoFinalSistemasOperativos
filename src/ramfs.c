@@ -52,6 +52,17 @@ int ramfs_write(const char* name, const void* data, size_t size)
     files[slot].size = size;
     return RAMFS_OK;
 }
+int ramfs_append(const char* name, const void* data, size_t size)
+{
+    if (!valid_name(name) || (!data && size)) return RAMFS_INVALID;
+    int slot = find(name);
+    if (slot < 0) return slot;
+    /* Comparar con el espacio restante evita overflow y escrituras parciales. */
+    if (size > RAMFS_DATA_MAX - files[slot].size) return RAMFS_TOO_LARGE;
+    if (size) memcpy(files[slot].data + files[slot].size, data, size);
+    files[slot].size += size;
+    return RAMFS_OK;
+}
 int ramfs_read(const char* name, void* buffer, size_t capacity, size_t* size)
 {
     if (!valid_name(name) || !size || (!buffer && capacity)) return RAMFS_INVALID;

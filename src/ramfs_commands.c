@@ -44,7 +44,7 @@ static void read_file(const char* args)
     for (size_t i = 0; i < size; i++) console_putc(buffer[i]);
     console_putc('\n');
 }
-static void write_file(const char* args)
+static void store_file(const char* args, int append)
 {
     char name[RAMFS_NAME_MAX + 1]; size_t length = 0;
     while (args[length] && args[length] != ' ' && args[length] != '\t') {
@@ -52,17 +52,21 @@ static void write_file(const char* args)
         name[length] = args[length]; length++;
     }
     name[length] = 0;
-    if (!length) { console_line("Uso: write nombre [texto]"); return; }
+    if (!length) { console_line(append ? "Uso: append nombre [texto]" : "Uso: write nombre [texto]"); return; }
     const char* data = args + length;
     while (*data == ' ' || *data == '\t') data++;
-    report(ramfs_write(name, data, strlen(data)));
+    report(append ? ramfs_append(name, data, strlen(data))
+                  : ramfs_write(name, data, strlen(data)));
 }
+static void write_file(const char* args) { store_file(args, 0); }
+static void append_file(const char* args) { store_file(args, 1); }
 int ramfs_commands_init(void)
 {
     static const struct shell_command commands[] = {
         {"ls", "lista archivos en RAM", list},
         {"touch", "crea archivo vacio: touch nombre", create},
         {"write", "reemplaza contenido: write nombre [texto]", write_file},
+        {"append", "agrega al final: append nombre [texto]", append_file},
         {"cat", "lee un archivo: cat nombre", read_file},
         {"rm", "elimina un archivo: rm nombre", remove_file},
     };
