@@ -17,7 +17,7 @@ enum shell_register_result {
     SHELL_REGISTER_FULL = -3
 };
 
-/* Registra antes de shell_run; esta agrega los cuatro comandos reservados.
+/* Registra antes de shell_run; esta agrega los comandos base.
  * Copia el descriptor, pero name/help deben vivir durante toda la ejecucion.
  * No invocar desde IRQ ni modificar el registro durante su recorrido. */
 int shell_register_command(const struct shell_command* command);

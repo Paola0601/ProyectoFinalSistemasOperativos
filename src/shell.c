@@ -2,6 +2,7 @@
 
 #include "shell.h"
 #include "console.h"
+#include "memory_map.h"
 #include "keyboard.h"
 #include "string.h"
 
@@ -49,6 +50,13 @@ static void cmd_info(const char* arg)
     console_hex(boot_mbi);
     console_putc('\n');
     console_line("Kernel         : cargado en 0x100000 (1 MB)");
+}
+
+/* Consulta nuevamente el mapa que GRUB entrego durante el arranque. */
+static void cmd_meminfo(const char* arg)
+{
+    (void)arg;
+    memory_map_print(boot_mbi);
 }
 
 static void shell_execute(char* cmdline)
@@ -123,6 +131,7 @@ void shell_run(uint32_t mbi)
         {"clear", "limpia la pantalla", cmd_clear},
         {"echo", "imprime el texto indicado (ej: echo hola mundo)", cmd_echo},
         {"info", "muestra informacion del sistema", cmd_info},
+        {"meminfo", "muestra el mapa de memoria Multiboot2", cmd_meminfo},
     };
     for (size_t i = 0; i < sizeof(builtins) / sizeof(builtins[0]); i++) {
         if (shell_register_command(&builtins[i]) != SHELL_REGISTER_OK) {
