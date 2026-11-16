@@ -13,7 +13,7 @@ ISO     := $(BUILD)/miniOS.iso
 CFLAGS  := -m32 -std=gnu11 -O2 -Wall -Wextra \
            -ffreestanding -fno-pic -fno-pie -fno-stack-protector \
            -fno-builtin -fno-asynchronous-unwind-tables -fno-unwind-tables \
-           -I$(SRC)
+           -I$(SRC) -mgeneral-regs-only
 
 ASFLAGS := -m32
 DEPFLAGS := -MMD -MP
