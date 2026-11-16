@@ -6,6 +6,7 @@
 #include "vga.h"
 #include "serial.h"
 #include "shell.h"
+#include "memory_map.h"
 
 #define MULTIBOOT2_BOOTLOADER_MAGIC 0x36D76289u
 
@@ -32,5 +33,6 @@ void kmain(uint32_t magic, uint32_t mbi)
     __asm__ volatile ("ud2");
 #endif
 
+    memory_map_print(mbi);
     shell_run(mbi);
 }
