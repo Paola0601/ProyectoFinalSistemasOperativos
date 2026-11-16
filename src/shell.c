@@ -85,9 +85,10 @@ static void shell_execute(char* cmdline)
     console_line("Escribe 'help' para ver los comandos disponibles.");
 }
 
-static void shell_read_line(void)
+static int shell_read_line(void)
 {
     line_len = 0;
+    int overflow = 0;
 
     console_color(VGA_LIGHT_GREEN, VGA_BLACK);
     console_write("miniOS> ");
@@ -99,8 +100,15 @@ static void shell_read_line(void)
         if (c == '\n') {
             console_putc('\n');
             line[line_len] = '\0';
-            return;
+            if (overflow) {
+                console_line("ERROR: orden demasiado larga (maximo 127 caracteres). No se ejecuto.");
+                return 0;
+            }
+            return 1;
         }
+        /* Tras perder un caracter, descartar hasta Enter: nunca ejecutar
+         * un prefijo truncado, ni siquiera tras pulsar retroceso. */
+        if (overflow) continue;
         if (c == '\b') {
             if (line_len > 0) {
                 line_len--;
@@ -111,6 +119,8 @@ static void shell_read_line(void)
         if (line_len < SHELL_MAX_LINE - 1) {
             line[line_len++] = c;
             console_putc(c);
+        } else {
+            overflow = 1;
         }
     }
 }
@@ -140,7 +150,8 @@ void shell_run(uint32_t mbi)
     console_putc('\n');
 
     for (;;) {
-        shell_read_line();
-        shell_execute(line);
+        if (shell_read_line()) {
+            shell_execute(line);
+        }
     }
 }

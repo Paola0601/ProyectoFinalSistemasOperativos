@@ -59,12 +59,35 @@ with tempfile.TemporaryDirectory(prefix='minios-review-') as tmp:
             ('fsinfo\n', 'Archivos: 16 de 16\nEspacios de archivo libres: 0\nContenido almacenado: 9 bytes'),
             ('help\n', 'fsinfo - muestra uso y limites del RAMFS'),
         ]
+        cases += [
+            ('write nuevo original\n', 'OK'),
+            ('write nuevo ' + 'x'*120 + '\n', 'ERROR: orden demasiado larga'),
+            ('cat nuevo\n', '\noriginal\nminiOS> '),
+            ('append nuevo ' + 'x'*120 + '\n', 'ERROR: orden demasiado larga'),
+            ('cat nuevo\n', '\noriginal\nminiOS> '),
+            ('fsinfo\n', 'Contenido almacenado: 8 bytes'),
+            ('write nuevo ' + 'x'*115 + '\n', 'OK'),
+            ('cat nuevo\n', '\n' + 'x'*115 + '\nminiOS> '),
+            ('write nuevo ' + 'y'*116 + '\n', 'ERROR: orden demasiado larga'),
+            ('cat nuevo\n', '\n' + 'x'*115 + '\nminiOS> '),
+            ('write nuevo ' + 'z'*116 + '\b\n', 'ERROR: orden demasiado larga'),
+            ('cat nuevo\n', '\n' + 'x'*115 + '\nminiOS> '),
+            ('write nuevo corto\n', 'OK'),
+            ('cat nuevo\n', '\ncorto\nminiOS> '),
+            ('write nuevo\n', 'OK'),
+            ('append nuevo ' + 'a'*114 + '\n', 'OK'),
+            ('cat nuevo\n', '\n' + 'a'*114 + '\nminiOS> '),
+            ('append nuevo ' + 'b'*115 + '\n', 'ERROR: orden demasiado larga'),
+            ('cat nuevo\n', '\n' + 'a'*114 + '\nminiOS> '),
+        ]
         for text, expected in cases:
             before=len(serial.read_bytes()); keys(text); time.sleep(.08)
             response=serial.read_bytes()[before:].decode(errors='replace')
             assert expected in response, (repr(text),repr(response))
             assert response.endswith('miniOS> '), repr(response)
-            results.append('PASS '+repr(text[:45])+(' [127-char limit, excess ignored]' if len(text)>127 else ''))
+            if expected == 'ERROR: orden demasiado larga':
+                assert '\nOK\n' not in response, repr(response)
+            results.append('PASS '+repr(text[:45])+(' [overlong command rejected]' if len(text.rstrip("\n"))>127 else ''))
         qmp('human-monitor-command', {'command-line':'info registers'})
         registers=qmp('human-monitor-command', {'command-line':'info registers'})
         (out/'ramfs-registers.txt').write_text(registers)

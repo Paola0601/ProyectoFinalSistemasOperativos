@@ -93,3 +93,18 @@ un archivo solo permite reutilizar su slot. No acepta argumentos.
 
 Pruebas en QEMU: tabla llena, borrado de archivo con 256 bytes, archivo vacio,
 escritura y append (9 bytes), rechazo de argumentos y presencia en help.
+
+## Correccion solicitada en revision por Leon
+
+Una orden que exceda los 127 caracteres ahora se descarta completa al pulsar
+Enter, informa un error y no ejecuta ningun handler. write/append conservan
+contenido y tamano anteriores y no responden OK. Tras exceder el limite,
+retroceso no recupera la orden: pulsar Enter y escribirla otra vez. Antes del
+limite, retroceso funciona normalmente. La siguiente orden vuelve a funcionar.
+
+Regresiones QEMU: 127 caracteres aceptados y 128 rechazados para write y
+append, el caso de contenido de 120 caracteres reportado, contenido/tamano
+sin cambios, ausencia de OK y recuperacion con una orden corta posterior.
+
+Resultado de regresion: API RAMFS y registro PASS; 12 casos de shell y 76
+casos RAMFS en QEMU PASS, incluidos limites exactos y rechazo sin cambios.
