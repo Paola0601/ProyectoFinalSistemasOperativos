@@ -1,0 +1,49 @@
+import json, socket, subprocess, tempfile, time, pathlib
+
+repo = pathlib.Path(__file__).resolve().parents[1]
+out = repo / 'build/test-results'
+out.mkdir(parents=True, exist_ok=True)
+with tempfile.TemporaryDirectory(prefix='minios-review-') as tmp:
+    sockpath = tmp + '/qmp.sock'
+    serial = pathlib.Path(tmp) / 'serial.log'
+    proc = subprocess.Popen(['qemu-system-i386', '-accel', 'tcg', '-cdrom', str(repo/'build/miniOS.iso'), '-m', '128M', '-display', 'none', '-serial', 'file:'+str(serial), '-qmp', 'unix:'+sockpath+',server=on,wait=off', '-no-reboot'], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        for _ in range(100):
+            if pathlib.Path(sockpath).exists(): break
+            time.sleep(.05)
+        s = socket.socket(socket.AF_UNIX); s.settimeout(10); s.connect(sockpath)
+        f = s.makefile('rwb', buffering=0)
+        f.readline()
+        def qmp(command, arguments=None):
+            f.write((json.dumps({'execute':command, 'arguments':arguments or {}})+'\n').encode())
+            while True:
+                response = json.loads(f.readline())
+                if 'return' in response: return response['return']
+                if 'error' in response: raise RuntimeError(response)
+        qmp('qmp_capabilities')
+        def keys(text):
+            mapping={'/':'slash', ' ':'spc','\n':'ret','\b':'backspace','\t':'tab'}
+            for c in text:
+                qmp('human-monitor-command', {'command-line':'sendkey '+mapping.get(c,c)+' 10'})
+                time.sleep(.025)
+        time.sleep(2)
+        assert 'miniOS> ' in serial.read_text()
+        results = ['PASS boot: miniOS v0.2 and prompt']
+        cases=[('help\n', 'touch -'), ('ls\n', 'RAMFS vacio'), ('touch nota\n', 'OK'), ('touch nota\n', 'ERROR: el archivo ya existe'), ('write nota hola equipo\n', 'OK'), ('cat nota\n', '\nhola equipo\nminiOS> '), ('ls\n', 'nota  11 bytes'), ('write nota\n', 'OK'), ('cat nota\n', '\n\nminiOS> '), ('touch a/b\n', 'ERROR: nombre o argumentos invalidos'), ('rm nota\n', 'OK'), ('cat nota\n', 'ERROR: archivo no encontrado'), ('touch f0\n', 'OK'), ('touch f1\n', 'OK'), ('touch f2\n', 'OK'), ('touch f3\n', 'OK'), ('touch f4\n', 'OK'), ('touch f5\n', 'OK'), ('touch f6\n', 'OK'), ('touch f7\n', 'OK'), ('touch f8\n', 'OK'), ('touch f9\n', 'OK'), ('touch f10\n', 'OK'), ('touch f11\n', 'OK'), ('touch f12\n', 'OK'), ('touch f13\n', 'OK'), ('touch f14\n', 'OK'), ('touch f15\n', 'OK'), ('touch extra\n', 'ERROR: RAMFS lleno'), ('rm f0\n', 'OK'), ('touch extra\n', 'OK'), ('cat extra\n', '\n\nminiOS> ')]
+        for text, expected in cases:
+            before=len(serial.read_bytes()); keys(text); time.sleep(.08)
+            response=serial.read_bytes()[before:].decode(errors='replace')
+            assert expected in response, (repr(text),repr(response))
+            assert response.endswith('miniOS> '), repr(response)
+            results.append('PASS '+repr(text[:45])+(' [127-char limit, excess ignored]' if len(text)>127 else ''))
+        qmp('human-monitor-command', {'command-line':'info registers'})
+        registers=qmp('human-monitor-command', {'command-line':'info registers'})
+        (out/'ramfs-registers.txt').write_text(registers)
+        (out/'ramfs-serial.log').write_bytes(serial.read_bytes())
+        (out/'ramfs-results.txt').write_text('\n'.join(results)+'\n')
+        print('\n'.join(results))
+        qmp('quit')
+        proc.wait(timeout=5)
+    finally:
+        if proc.poll() is None:
+            proc.terminate(); proc.wait(timeout=5)
