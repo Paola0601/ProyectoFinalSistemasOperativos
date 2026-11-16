@@ -34,6 +34,25 @@ static void list(const char* args)
     }
     if (!count) console_line("RAMFS vacio");
 }
+static void fsinfo(const char* args)
+{
+    if (*args) { console_line("Uso: fsinfo"); return; }
+    size_t count = 0, bytes = 0;
+    for (size_t i = 0; i < RAMFS_MAX_FILES; i++) {
+        struct ramfs_info info;
+        if (ramfs_stat(i, &info) == RAMFS_OK) {
+            count++;
+            bytes += info.size;
+        }
+    }
+    console_write("Archivos: "); decimal(count);
+    console_write(" de "); decimal(RAMFS_MAX_FILES); console_putc('\n');
+    console_write("Espacios de archivo libres: ");
+    decimal(RAMFS_MAX_FILES - count); console_putc('\n');
+    console_write("Contenido almacenado: "); decimal(bytes); console_line(" bytes");
+    console_write("Capacidad por archivo: "); decimal(RAMFS_DATA_MAX); console_line(" bytes");
+    console_line("Almacenamiento temporal: se pierde al reiniciar");
+}
 static void create(const char* args) { report(ramfs_create(args)); }
 static void remove_file(const char* args) { report(ramfs_remove(args)); }
 static void read_file(const char* args)
@@ -64,6 +83,7 @@ int ramfs_commands_init(void)
 {
     static const struct shell_command commands[] = {
         {"ls", "lista archivos en RAM", list},
+        {"fsinfo", "muestra uso y limites del RAMFS", fsinfo},
         {"touch", "crea archivo vacio: touch nombre", create},
         {"write", "reemplaza contenido: write nombre [texto]", write_file},
         {"append", "agrega al final: append nombre [texto]", append_file},

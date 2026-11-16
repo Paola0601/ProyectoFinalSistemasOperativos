@@ -48,6 +48,17 @@ with tempfile.TemporaryDirectory(prefix='minios-review-') as tmp:
             ('append extra x\n', 'ERROR: capacidad insuficiente'),
             ('cat extra\n', '\n' + 'a'*200 + 'b'*56 + '\nminiOS> '),
         ]
+        cases += [
+            ('fsinfo\n', 'Archivos: 16 de 16\nEspacios de archivo libres: 0\nContenido almacenado: 256 bytes\nCapacidad por archivo: 256 bytes\nAlmacenamiento temporal: se pierde al reiniciar'),
+            ('fsinfo extra\n', 'Uso: fsinfo'),
+            ('rm extra\n', 'OK'),
+            ('fsinfo\n', 'Archivos: 15 de 16\nEspacios de archivo libres: 1\nContenido almacenado: 0 bytes'),
+            ('touch nuevo\n', 'OK'),
+            ('write nuevo hola\n', 'OK'),
+            ('append nuevo mundo\n', 'OK'),
+            ('fsinfo\n', 'Archivos: 16 de 16\nEspacios de archivo libres: 0\nContenido almacenado: 9 bytes'),
+            ('help\n', 'fsinfo - muestra uso y limites del RAMFS'),
+        ]
         for text, expected in cases:
             before=len(serial.read_bytes()); keys(text); time.sleep(.08)
             response=serial.read_bytes()[before:].decode(errors='replace')

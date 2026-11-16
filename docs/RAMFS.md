@@ -29,7 +29,7 @@ touch crea un archivo vacio y rechaza duplicados. write reemplaza por completo
 el contenido de un archivo existente, sin crearlo; write nota lo vacia. cat
 imprime exactamente su contenido y luego un salto. ls muestra nombres/tamanos
 y rm libera el slot. Crear un archivo nuevo reutiliza slots libres.
-El registro hace que los seis comandos aparezcan automaticamente en help.
+El registro hace que los siete comandos aparezcan automaticamente en help.
 
 La shell limita toda la linea a 127 caracteres, asi que no permite escribir
 los 256 bytes en una sola orden; la capacidad completa se prueba mediante la
@@ -82,3 +82,14 @@ comprueba espacio restante sin sumar longitudes potencialmente desbordadas.
 Pruebas adicionales: concatenacion, vacio, inexistente, punteros invalidos,
 longitud extrema, limite exacto de 256 y rechazo sin modificacion. QEMU
 comprueba tambien la ayuda de uso, 200 bytes acumulados y limite exacto.
+
+## Fsinfo
+
+`fsinfo` recorre los slots con ramfs_stat y muestra archivos ocupados/libres,
+bytes de contenido almacenado y capacidad por archivo. Cuenta tambien los
+archivos vacios como slots ocupados. No representa memoria RAM libre del
+equipo: el almacenamiento del RAMFS esta reservado estaticamente y borrar
+un archivo solo permite reutilizar su slot. No acepta argumentos.
+
+Pruebas en QEMU: tabla llena, borrado de archivo con 256 bytes, archivo vacio,
+escritura y append (9 bytes), rechazo de argumentos y presencia en help.
