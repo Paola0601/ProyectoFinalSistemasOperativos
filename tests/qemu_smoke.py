@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix='minios-review-') as tmp:
         time.sleep(2)
         assert 'miniOS> ' in serial.read_text()
         results = ['PASS boot: miniOS v0.2 and prompt']
-        cases=[('help\n','Comandos disponibles:'), ('info\n','Entrada        : teclado PS/2, polling'), ('echo hola mundo\n','hola mundo'), ('xyz\n','Comando no reconocido: xyz'), ('\n','miniOS> '), ('   echo   hola\n','hola'), ('echo\n','miniOS> '), ('echo holx\ba\n','hola'), ('clear\n','\x1b[2J\x1b[H'), ('echo '+'a'*122+'Z\n','a'*122), ('echo fin\n','fin'), ('echo\thola\n','hola')]
+        cases=[('help\n','Comandos disponibles:'), ('info\n','Entrada        : teclado PS/2, polling'), ('echo hola mundo\n','hola mundo'), ('xyz\n','Comando no reconocido: xyz'), ('\n','miniOS> '), ('   echo   hola\n','hola'), ('echo\n','miniOS> '), ('echo holx\ba\n','hola'), ('clear\n','\x1b[2J\x1b[H'), ('echo '+'a'*122+'z\n','ERROR: orden demasiado larga'), ('echo fin\n','fin'), ('echo\thola\n','hola')]
         for text, expected in cases:
             before=len(serial.read_bytes()); keys(text); time.sleep(.08)
             response=serial.read_bytes()[before:].decode(errors='replace')
@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory(prefix='minios-review-') as tmp:
                 assert '\n'+wanted+'\nminiOS> ' in response, repr(response)
             if text.startswith('echo '+'a'*122):
                 assert 'Z' not in response
-            results.append('PASS '+repr(text[:45])+(' [127-char limit, excess ignored]' if len(text)>127 else ''))
+            results.append('PASS '+repr(text[:45])+(' [overlong command rejected]' if len(text.rstrip("\n"))>127 else ''))
         qmp('human-monitor-command', {'command-line':'info registers'})
         registers=qmp('human-monitor-command', {'command-line':'info registers'})
         (out/'qemu-registers.txt').write_text(registers)

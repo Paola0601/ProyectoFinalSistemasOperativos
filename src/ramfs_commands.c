@@ -1,0 +1,98 @@
+#include "ramfs.h"
+#include "shell.h"
+#include "console.h"
+#include "string.h"
+
+static void report(int result)
+{
+    switch (result) {
+    case RAMFS_OK: console_line("OK"); break;
+    case RAMFS_INVALID: console_line("ERROR: nombre o argumentos invalidos"); break;
+    case RAMFS_EXISTS: console_line("ERROR: el archivo ya existe"); break;
+    case RAMFS_NOT_FOUND: console_line("ERROR: archivo no encontrado"); break;
+    case RAMFS_FULL: console_line("ERROR: RAMFS lleno (16 archivos)"); break;
+    case RAMFS_TOO_LARGE: console_line("ERROR: capacidad insuficiente"); break;
+    default: console_line("ERROR: RAMFS"); break;
+    }
+}
+static void decimal(size_t n)
+{
+    char digits[11]; size_t i = 0;
+    do { digits[i++] = '0' + n % 10; n /= 10; } while (n);
+    while (i) console_putc(digits[--i]);
+}
+static void list(const char* args)
+{
+    if (*args) { console_line("Uso: ls"); return; }
+    size_t count = 0;
+    for (size_t i = 0; i < RAMFS_MAX_FILES; i++) {
+        struct ramfs_info info;
+        if (ramfs_stat(i, &info) == RAMFS_OK) {
+            console_write(info.name); console_write("  "); decimal(info.size);
+            console_line(" bytes"); count++;
+        }
+    }
+    if (!count) console_line("RAMFS vacio");
+}
+static void fsinfo(const char* args)
+{
+    if (*args) { console_line("Uso: fsinfo"); return; }
+    size_t count = 0, bytes = 0;
+    for (size_t i = 0; i < RAMFS_MAX_FILES; i++) {
+        struct ramfs_info info;
+        if (ramfs_stat(i, &info) == RAMFS_OK) {
+            count++;
+            bytes += info.size;
+        }
+    }
+    console_write("Archivos: "); decimal(count);
+    console_write(" de "); decimal(RAMFS_MAX_FILES); console_putc('\n');
+    console_write("Espacios de archivo libres: ");
+    decimal(RAMFS_MAX_FILES - count); console_putc('\n');
+    console_write("Contenido almacenado: "); decimal(bytes); console_line(" bytes");
+    console_write("Capacidad por archivo: "); decimal(RAMFS_DATA_MAX); console_line(" bytes");
+    console_line("Almacenamiento temporal: se pierde al reiniciar");
+}
+static void create(const char* args) { report(ramfs_create(args)); }
+static void remove_file(const char* args) { report(ramfs_remove(args)); }
+static void read_file(const char* args)
+{
+    char buffer[RAMFS_DATA_MAX]; size_t size;
+    int result = ramfs_read(args, buffer, sizeof(buffer), &size);
+    if (result != RAMFS_OK) { report(result); return; }
+    for (size_t i = 0; i < size; i++) console_putc(buffer[i]);
+    console_putc('\n');
+}
+static void store_file(const char* args, int append)
+{
+    char name[RAMFS_NAME_MAX + 1]; size_t length = 0;
+    while (args[length] && args[length] != ' ' && args[length] != '\t') {
+        if (length == RAMFS_NAME_MAX) { report(RAMFS_INVALID); return; }
+        name[length] = args[length]; length++;
+    }
+    name[length] = 0;
+    if (!length) { console_line(append ? "Uso: append nombre [texto]" : "Uso: write nombre [texto]"); return; }
+    const char* data = args + length;
+    while (*data == ' ' || *data == '\t') data++;
+    report(append ? ramfs_append(name, data, strlen(data))
+                  : ramfs_write(name, data, strlen(data)));
+}
+static void write_file(const char* args) { store_file(args, 0); }
+static void append_file(const char* args) { store_file(args, 1); }
+int ramfs_commands_init(void)
+{
+    static const struct shell_command commands[] = {
+        {"ls", "lista archivos en RAM", list},
+        {"fsinfo", "muestra uso y limites del RAMFS", fsinfo},
+        {"touch", "crea archivo vacio: touch nombre", create},
+        {"write", "reemplaza contenido: write nombre [texto]", write_file},
+        {"append", "agrega al final: append nombre [texto]", append_file},
+        {"cat", "lee un archivo: cat nombre", read_file},
+        {"rm", "elimina un archivo: rm nombre", remove_file},
+    };
+    for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++) {
+        int result = shell_register_command(&commands[i]);
+        if (result != SHELL_REGISTER_OK) return result;
+    }
+    return SHELL_REGISTER_OK;
+}
