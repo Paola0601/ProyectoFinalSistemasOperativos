@@ -15,9 +15,9 @@ ISO     := $(BUILD)/miniOS.iso
 KERNEL_FLAGS := -m32 -O2 -Wall -Wextra \
            -ffreestanding -fno-pic -fno-pie -fno-stack-protector \
            -fno-builtin -fno-asynchronous-unwind-tables -fno-unwind-tables \
-           -I$(SRC)
+           -I$(SRC) -mgeneral-regs-only
 CFLAGS   := $(KERNEL_FLAGS) -std=gnu11
-CXXFLAGS := $(KERNEL_FLAGS) -std=gnu++17 -fno-exceptions -fno-rtti -mgeneral-regs-only
+CXXFLAGS := $(KERNEL_FLAGS) -std=gnu++17 -fno-exceptions -fno-rtti
 
 ASFLAGS := -m32
 DEPFLAGS := -MMD -MP

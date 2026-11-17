@@ -1,0 +1,22 @@
+#ifndef MINIOS_RAMFS_H
+#define MINIOS_RAMFS_H
+#include "types.h"
+#define RAMFS_MAX_FILES 16
+#define RAMFS_NAME_MAX 31
+#define RAMFS_DATA_MAX 256
+enum ramfs_result {
+    RAMFS_OK = 0, RAMFS_INVALID = -1, RAMFS_EXISTS = -2,
+    RAMFS_NOT_FOUND = -3, RAMFS_FULL = -4, RAMFS_TOO_LARGE = -5
+};
+struct ramfs_info { char name[RAMFS_NAME_MAX + 1]; size_t size; };
+/* Almacen plano, sin directorios ni persistencia. Inicializar una sola vez.
+ * No es seguro para acceso concurrente ni desde IRQ. */
+void ramfs_init(void);
+int ramfs_create(const char* name);
+int ramfs_write(const char* name, const void* data, size_t size);
+int ramfs_append(const char* name, const void* data, size_t size);
+int ramfs_read(const char* name, void* buffer, size_t capacity, size_t* size);
+int ramfs_remove(const char* name);
+int ramfs_stat(size_t slot, struct ramfs_info* info);
+int ramfs_commands_init(void);
+#endif
