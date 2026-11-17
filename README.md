@@ -38,3 +38,14 @@ Los dos hilos comparten un PCB del kernel y cada TCB tiene su propia pila de 4 K
 Cada hilo llama a `tasks::yield()` para devolver el control al kernel. La demo decide
 el siguiente hilo y comprueba que los contadores locales conservan su valor. Al
 terminar cada hilo se marca como `Finished` y devuelve el control al kernel.
+
+Cuando un hilo cede, `task_context_switch` guarda `EBX`, `ESI`, `EDI` y `EBP` en
+su pila y conserva su `ESP` en el TCB. El cambio a la otra pila permite restaurar
+sus registros. La instrucción `ret` toma de esa pila la dirección donde debe continuar.
+La primera vez, esa dirección lleva a la función que inicia el hilo.
+
+La demo comprueba cada registro con valores distintos por hilo, verifica que cada
+contador está dentro de la pila de su TCB y recorre los estados `Ready`, `Running`
+y `Finished`. También verifica el rechazo de una inicialización duplicada y de
+reanudaciones dentro de un hilo o después de que termine. Las pilas están reservadas
+en el kernel y los hilos comparten su espacio de direcciones.
