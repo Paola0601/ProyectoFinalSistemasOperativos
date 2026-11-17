@@ -9,6 +9,10 @@
 
 #define MULTIBOOT2_BOOTLOADER_MAGIC 0x36D76289u
 
+#if defined(MINIOS_TEST_TASK_CONTEXT)
+void task_context_demo(void);
+#endif
+
 void kmain(uint32_t magic, uint32_t mbi)
 {
     serial_init();
@@ -30,6 +34,8 @@ void kmain(uint32_t magic, uint32_t mbi)
     __asm__ volatile ("int3");
 #elif defined(MINIOS_TEST_UD2)
     __asm__ volatile ("ud2");
+#elif defined(MINIOS_TEST_TASK_CONTEXT)
+    task_context_demo();
 #endif
 
     shell_run(mbi);
