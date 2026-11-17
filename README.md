@@ -23,7 +23,7 @@ qemu-system-i386 -accel tcg -cdrom build/miniOS.iso -m 128M -display curses -no-
 la shell lee el teclado PS/2 emulado. No instalar el miniOS en el disco real.
 
 Comandos: `help`, `info`, `echo texto`, `clear`. Lineas de hasta 127
-caracteres; los adicionales se descartan. Retroceso permite editar.
+caracteres; si se excede el limite, se rechaza toda la orden. Retroceso permite editar.
 Espacios y tabulaciones separan comando y argumentos; distingue mayusculas.
 
 La base no implementa todavia procesos, planificacion, paginacion, archivos
