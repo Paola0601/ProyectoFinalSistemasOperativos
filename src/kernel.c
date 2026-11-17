@@ -6,6 +6,7 @@
 #include "vga.h"
 #include "serial.h"
 #include "shell.h"
+#include "memory_map.h"
 #include "ramfs.h"
 #include "console.h"
 
@@ -34,10 +35,17 @@ void kmain(uint32_t magic, uint32_t mbi)
     __asm__ volatile ("ud2");
 #endif
 
+    // Modulo de memoria de Romina
+    memory_map_print(mbi);
+
+    // Sistema de archivos RAMFS de Paola
     ramfs_init();
     if (ramfs_commands_init() != SHELL_REGISTER_OK) {
         console_line("ERROR: no se pudieron registrar los comandos RAMFS.");
-        for (;;) { __asm__ volatile ("hlt"); }
+        for (;;) {
+            __asm__ volatile ("hlt");
+        }
     }
+
     shell_run(mbi);
 }
