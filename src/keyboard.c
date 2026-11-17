@@ -1,7 +1,8 @@
-// Driver de teclado PS/2 en modo polling.
+// Teclado PS/2: IRQ1 produce caracteres, el kernel consume la cola.
 
 #include "keyboard.h"
 #include "io.h"
+#include "irq.h"
 
 #define KBD_DATA    0x60
 #define KBD_STATUS  0x64
@@ -38,48 +39,71 @@ static const char keymap_shift[128] = {
     [0x39]=' ',
 };
 
+#define QUEUE_SIZE 128u
+static unsigned head, tail;
+static char queue[QUEUE_SIZE];
+static int initialized;
+static int extended;
+static unsigned pause_bytes;
+
 void keyboard_init(void)
 {
+    if (initialized) return;
     shift_pressed = 0;
-    while (inb(KBD_STATUS) & 0x01) {
-        (void)inb(KBD_DATA);
+    while (inb(KBD_STATUS) & 1) (void)inb(KBD_DATA);
+    initialized = 1;
+}
+
+void keyboard_on_irq(void)
+{
+    uint8_t status = inb(KBD_STATUS);
+    if (!(status & 1)) return;
+    uint8_t sc = inb(KBD_DATA);
+    if (status & 0xE0) return; /* AUX, timeout o paridad. */
+    if (pause_bytes) { --pause_bytes; return; }
+    if (sc == 0xE1) { pause_bytes = 5; return; }
+    if (sc == 0xE0) { extended = 1; return; }
+    if (extended) { extended = 0; return; }
+    unsigned make = sc & 0x7F;
+    if (make == 0x2A || make == 0x36) {
+        int bit = make == 0x2A ? 1 : 2;
+        if (sc & 0x80) shift_pressed &= ~bit;
+        else shift_pressed |= bit;
+        return;
     }
+    if (sc & 0x80) return;
+    char c = shift_pressed ? keymap_shift[sc] : keymap[sc];
+    if (!c) return;
+    unsigned next = (head + 1) % QUEUE_SIZE;
+    if (next == tail) return; /* Descartar el mas reciente. */
+    queue[head] = c;
+    head = next;
+}
+
+static int dequeue(void)
+{
+    if (head == tail) return -1;
+    unsigned char c = queue[tail];
+    tail = (tail + 1) % QUEUE_SIZE;
+    return c;
+}
+
+int keyboard_try_getchar(void)
+{
+    uint32_t flags = irq_save();
+    int c = dequeue();
+    irq_restore(flags);
+    return c;
 }
 
 int keyboard_getchar(void)
 {
-    for (;;) {
-        if (!(inb(KBD_STATUS) & 0x01)) {
-            __asm__ volatile ("pause");
-            continue;
-        }
-
-        uint8_t sc = inb(KBD_DATA);
-
-        if (sc == 0xE0) {
-            while (!(inb(KBD_STATUS) & 0x01)) {
-                __asm__ volatile ("pause");
-            }
-            (void)inb(KBD_DATA);
-            continue;
-        }
-
-        if (sc & 0x80) {
-            uint8_t make = sc & 0x7F;
-            if (make == 0x2A || make == 0x36) {
-                shift_pressed = 0;
-            }
-            continue;
-        }
-
-        if (sc == 0x2A || sc == 0x36) {
-            shift_pressed = 1;
-            continue;
-        }
-
-        char c = shift_pressed ? keymap_shift[sc] : keymap[sc];
-        if (c != 0) {
-            return (int)(unsigned char)c;
-        }
+    uint32_t flags = irq_save();
+    int c;
+    while ((c = dequeue()) < 0 && (flags & 0x200)) {
+        /* La consulta y el reposo son atomicos respecto a IRQ1. */
+        __asm__ volatile ("sti; hlt; cli" : : : "memory");
     }
+    irq_restore(flags);
+    return c;
 }

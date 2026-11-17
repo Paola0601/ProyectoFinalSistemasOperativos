@@ -43,7 +43,7 @@ static void cmd_info(const char* arg)
     console_line("Arquitectura   : x86 (i386), 32 bits, modo protegido");
     console_line("Modo CPU       : kernel (anillo 0)");
     console_line("Video          : VGA modo texto 80x25 (0xB8000)");
-    console_line("Entrada        : teclado PS/2, polling (sin interrupciones)");
+    console_line("Entrada        : teclado PS/2, IRQ1 (cola de entrada)");
     console_line("Salida auxiliar: puerto serie COM1 (0x3F8)");
     console_line("Bootloader     : GRUB (Multiboot2)");
     console_write("Info Multiboot2: ");

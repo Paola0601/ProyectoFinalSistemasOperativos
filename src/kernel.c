@@ -9,6 +9,8 @@
 #include "memory_map.h"
 #include "ramfs.h"
 #include "console.h"
+#include "irq.h"
+#include "pit.h"
 
 #define MULTIBOOT2_BOOTLOADER_MAGIC 0x36D76289u
 
@@ -53,5 +55,11 @@ void kmain(uint32_t magic, uint32_t mbi)
         }
     }
 
+    if (pit_commands_init() != SHELL_REGISTER_OK) {
+        console_line("ERROR: ticks registration failed.");
+        for (;;) { __asm__ volatile ("hlt"); }
+    }
+    irq_init();
+    __asm__ volatile ("sti" : : : "memory");
     shell_run(mbi);
 }
