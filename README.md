@@ -1,10 +1,10 @@
 # miniOS educativo
 
-Base x86 de 32 bits en C + Assembly, cargada por GRUB/Multiboot2.
+Base x86 de 32 bits en C, C++ y Assembly, cargada por GRUB/Multiboot2.
 
 ## Compilar y ejecutar en Ubuntu / WSL
 
-Herramientas: GCC con soporte -m32, binutils, make, grub-mkrescue,
+Herramientas: GCC y G++ con soporte -m32, binutils, make, grub-mkrescue,
 xorriso y qemu-system-i386. El arranque actual usa GAS (boot.S), no NASM.
 
 ```sh
@@ -26,5 +26,26 @@ Comandos: `help`, `info`, `echo texto`, `clear`. Lineas de hasta 127
 caracteres; si se excede el limite, se rechaza toda la orden. Retroceso permite editar.
 Espacios y tabulaciones separan comando y argumentos; distingue mayusculas.
 
-La base no implementa todavia procesos, planificacion, paginacion, archivos
-ni deadlocks. Ver `docs/CONSOLA.md` para integrar nuevos comandos.
+Ver `docs/CONSOLA.md` para integrar nuevos comandos.
+
+## Probar el cambio de contexto cooperativo
+
+En Ubuntu/WSL, con Python 3 y las herramientas anteriores, ejecutar `make test-contexto`.
+El objetivo genera una ISO de prueba en `build/contexto/` y verifica en QEMU que la
+salida serie contenga `A1`, `B1`, `A2`, `B2`, `PASS contexto` y el prompt de la consola.
+
+Los dos hilos comparten un PCB del kernel y cada TCB tiene su propia pila de 4 KiB.
+Cada hilo llama a `tasks::yield()` para devolver el control al kernel. La demo decide
+el siguiente hilo y comprueba que los contadores locales conservan su valor. Al
+terminar cada hilo se marca como `Finished` y devuelve el control al kernel.
+
+Cuando un hilo cede, `task_context_switch` guarda `EBX`, `ESI`, `EDI` y `EBP` en
+su pila y conserva su `ESP` en el TCB. El cambio a la otra pila permite restaurar
+sus registros. La instrucción `ret` toma de esa pila la dirección donde debe continuar.
+La primera vez, esa dirección lleva a la función que inicia el hilo.
+
+La demo comprueba cada registro con valores distintos por hilo, verifica que cada
+contador está dentro de la pila de su TCB y recorre los estados `Ready`, `Running`
+y `Finished`. También verifica el rechazo de una inicialización duplicada y de
+reanudaciones dentro de un hilo o después de que termine. Las pilas están reservadas
+en el kernel y los hilos comparten su espacio de direcciones.

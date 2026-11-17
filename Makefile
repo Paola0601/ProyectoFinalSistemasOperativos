@@ -1,8 +1,10 @@
 # Makefile de compilacion y ejecucion de miniOS.
 CC      := gcc
+CXX     := g++
 LD      := ld
 GRUB    ?= grub-mkrescue
 QEMU    ?= qemu-system-i386
+PYTHON  ?= python3
 
 BUILD   := build
 SRC     := src
@@ -10,28 +12,45 @@ ISODIR  := $(BUILD)/iso
 KERNEL  := $(BUILD)/kernel.elf
 ISO     := $(BUILD)/miniOS.iso
 
-CFLAGS  := -m32 -std=gnu11 -O2 -Wall -Wextra \
+KERNEL_FLAGS := -m32 -O2 -Wall -Wextra \
            -ffreestanding -fno-pic -fno-pie -fno-stack-protector \
            -fno-builtin -fno-asynchronous-unwind-tables -fno-unwind-tables \
            -I$(SRC) -mgeneral-regs-only
+CFLAGS   := $(KERNEL_FLAGS) -std=gnu11
+CXXFLAGS := $(KERNEL_FLAGS) -std=gnu++17 -fno-exceptions -fno-rtti
 
 ASFLAGS := -m32
 DEPFLAGS := -MMD -MP
 LDFLAGS := -m elf_i386 -T linker.ld -nostdlib -z noexecstack --no-warn-rwx-segments
 
 C_SOURCES   := $(wildcard $(SRC)/*.c)
+CXX_SOURCES := $(wildcard $(SRC)/*.cpp)
 ASM_SOURCES := $(wildcard $(SRC)/*.S)
 OBJECTS     := $(patsubst $(SRC)/%.c,$(BUILD)/%.o,$(C_SOURCES)) \
+               $(patsubst $(SRC)/%.cpp,$(BUILD)/%.o,$(CXX_SOURCES)) \
                $(patsubst $(SRC)/%.S,$(BUILD)/%.o,$(ASM_SOURCES))
 
-.PHONY: all iso run run-nox clean exception-int3 exception-ud2
+ifeq ($(TASK_CONTEXT_DEMO),1)
+OBJECTS += $(BUILD)/task_context_demo.o $(BUILD)/task_context_registers.o
+endif
+
+.PHONY: all iso run run-nox clean exception-int3 exception-ud2 test-contexto
 
 all: $(ISO)
 
 $(BUILD)/%.o: $(SRC)/%.c Makefile | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
+$(BUILD)/%.o: $(SRC)/%.cpp Makefile | $(BUILD)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
+
 $(BUILD)/%.o: $(SRC)/%.S Makefile | $(BUILD)
+	$(CC) $(ASFLAGS) $(DEPFLAGS) -c $< -o $@
+
+$(BUILD)/task_context_demo.o: tests/task_context_demo.cpp Makefile | $(BUILD)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
+
+$(BUILD)/task_context_registers.o: tests/task_context_registers.S Makefile | $(BUILD)
 	$(CC) $(ASFLAGS) $(DEPFLAGS) -c $< -o $@
 
 $(KERNEL): $(OBJECTS) linker.ld | $(BUILD)
@@ -45,6 +64,10 @@ exception-int3:
 
 exception-ud2:
 	$(MAKE) BUILD=$(BUILD)/ud2 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_UD2" iso
+
+test-contexto:
+	$(MAKE) BUILD=$(BUILD)/contexto TASK_CONTEXT_DEMO=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_TASK_CONTEXT" iso
+	$(PYTHON) tests/qemu_task_context.py "$(QEMU)" "$(BUILD)/contexto/miniOS.iso"
 
 $(ISO): $(KERNEL) boot/grub/grub.cfg
 	@rm -rf $(ISODIR)
