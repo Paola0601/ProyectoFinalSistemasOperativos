@@ -31,7 +31,7 @@ OBJECTS     := $(patsubst $(SRC)/%.c,$(BUILD)/%.o,$(C_SOURCES)) \
                $(patsubst $(SRC)/%.S,$(BUILD)/%.o,$(ASM_SOURCES))
 
 ifeq ($(TASK_CONTEXT_DEMO),1)
-OBJECTS += $(BUILD)/task_context_demo.o
+OBJECTS += $(BUILD)/task_context_demo.o $(BUILD)/task_context_registers.o
 endif
 
 .PHONY: all iso run run-nox clean exception-int3 exception-ud2 test-contexto
@@ -49,6 +49,9 @@ $(BUILD)/%.o: $(SRC)/%.S Makefile | $(BUILD)
 
 $(BUILD)/task_context_demo.o: tests/task_context_demo.cpp Makefile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
+
+$(BUILD)/task_context_registers.o: tests/task_context_registers.S Makefile | $(BUILD)
+	$(CC) $(ASFLAGS) $(DEPFLAGS) -c $< -o $@
 
 $(KERNEL): $(OBJECTS) linker.ld | $(BUILD)
 	$(LD) $(LDFLAGS) -o $@ $(OBJECTS)

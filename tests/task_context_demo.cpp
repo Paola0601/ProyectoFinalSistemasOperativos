@@ -4,6 +4,13 @@ extern "C" {
 
 #include "tasks.h"
 
+extern "C" bool task_context_check_registers(uint32_t marker);
+
+extern "C" bool task_context_yield_for_test()
+{
+    return tasks::yield();
+}
+
 namespace {
 
 using tasks::TaskState;
@@ -27,7 +34,8 @@ void count_on_stack(const TCB& task, uint32_t initial, const char* first, const 
     }
 
     serial_write(first);
-    if (!tasks::yield() || task.state != TaskState::Running || counter != initial) {
+    if (!task_context_check_registers(initial) || task.state != TaskState::Running ||
+        counter != initial) {
         counters_ok = false;
         return;
     }
