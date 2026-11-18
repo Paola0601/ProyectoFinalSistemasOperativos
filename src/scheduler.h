@@ -32,6 +32,7 @@ extern "C" {
 
 /* IRQ0 llama después del EOI al PIC. Ignora ticks fuera de un hilo. */
 void scheduler_on_timer(void);
+int scheduler_commands_init(void);
 
 #ifdef __cplusplus
 }
