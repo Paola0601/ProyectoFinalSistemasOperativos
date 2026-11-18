@@ -1,0 +1,21 @@
+#ifndef MINIOS_FRAMES_H
+#define MINIOS_FRAMES_H
+
+#include "types.h"
+
+/* Frames fisicos de 4 KiB. Direccion 0 significa fallo de asignacion. */
+#define FRAME_SIZE 4096u
+
+/* Inicializar a partir de Multiboot2; falla de forma segura con datos invalidos. */
+int frames_init(uint32_t mbi);
+
+/* Devuelve una direccion fisica, no un puntero a memoria virtual. */
+uint32_t frames_alloc(void);
+
+/* Solo libera frames obtenidos mediante frames_alloc; rechaza doble liberacion. */
+int frames_free(uint32_t physical_address);
+
+/* Registrar comandos framesinfo y frametest sin modificar shell.c. */
+int frames_commands_init(void);
+
+#endif
