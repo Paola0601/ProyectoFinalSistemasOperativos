@@ -49,3 +49,10 @@ contador está dentro de la pila de su TCB y recorre los estados `Ready`, `Runni
 y `Finished`. También verifica el rechazo de una inicialización duplicada y de
 reanudaciones dentro de un hilo o después de que termine. Las pilas están reservadas
 en el kernel y los hilos comparten su espacio de direcciones.
+
+## Planificación Round Robin
+
+La consola normal incluye `schedtest` para ejecutar tres hilos con un quantum
+de tres ticks del PIT y `tasks` para consultar sus estados y turnos. Ejecutar
+`make test-scheduler` en Linux comprueba el planificador en QEMU. La explicación
+del contexto interrumpido, los comandos y las pruebas están en `docs/SCHEDULER.md`.
