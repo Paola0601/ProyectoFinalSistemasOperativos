@@ -21,16 +21,21 @@ _Static_assert(sizeof(struct idt_pointer) == 6, "Tamaño del operando de LIDT");
 static struct idt_gate idt[256] __attribute__((aligned(8)));
 extern void (*const exception_stubs[X86_EXCEPTION_COUNT])(void);
 
+void idt_set_gate(unsigned vector, void (*handler)(void))
+{
+    uint32_t address = (uint32_t)handler;
+    idt[vector] = (struct idt_gate){
+        .offset_low = (uint16_t)address,
+        .selector = GDT_KERNEL_CODE,
+        .attributes = 0x8E,
+        .offset_high = (uint16_t)(address >> 16),
+    };
+}
+
 void idt_init(void)
 {
     for (size_t i = 0; i < X86_EXCEPTION_COUNT; i++) {
-        uint32_t address = (uint32_t)exception_stubs[i];
-        idt[i] = (struct idt_gate){
-            .offset_low = (uint16_t)address,
-            .selector = GDT_KERNEL_CODE,
-            .attributes = 0x8E, /* Presente, DPL 0, puerta de interrupción de 32 bits. */
-            .offset_high = (uint16_t)(address >> 16),
-        };
+        idt_set_gate(i, exception_stubs[i]);
     }
 
     const struct idt_pointer pointer = { sizeof(idt) - 1, (uint32_t)idt };
