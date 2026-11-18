@@ -3,6 +3,7 @@
 #include "pic.h"
 #include "pit.h"
 #include "keyboard.h"
+#include "scheduler.h"
 
 extern void (*const irq_stubs[16])(void);
 
@@ -22,4 +23,5 @@ void irq_dispatch(uint32_t irq)
     if (irq == 0) pit_on_irq();
     if (irq == 1) keyboard_on_irq();
     pic_eoi(irq);
+    if (irq == 0) scheduler_on_timer();
 }

@@ -1,6 +1,9 @@
 #ifndef MINIOS_SCHEDULER_H
 #define MINIOS_SCHEDULER_H
 
+#include "types.h"
+
+#ifdef __cplusplus
 #include "ready_queue.h"
 
 namespace scheduler {
@@ -22,9 +25,16 @@ const TaskInfo* task_at(size_t index);
 // Para quantum mayor que 0, el PIT debe estar activo y las IRQ habilitadas.
 bool run(uint32_t quantum_ticks = 3);
 
-// IRQ0 llama después de enviar EOI al PIC. Solo cambia de hilo si hay uno activo.
-void on_timer();
-
 }  // namespace scheduler
+
+extern "C" {
+#endif
+
+/* IRQ0 llama después del EOI al PIC. Ignora ticks fuera de un hilo. */
+void scheduler_on_timer(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

@@ -91,3 +91,8 @@ void on_timer()
 }
 
 }  // namespace scheduler
+
+extern "C" void scheduler_on_timer(void)
+{
+    scheduler::on_timer();
+}
