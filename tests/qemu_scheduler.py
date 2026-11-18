@@ -53,6 +53,7 @@ def main(qemu, iso):
                         prompt = b"miniOS> "
                         wait_for(lambda: serial.read_bytes().endswith(prompt))
                         assert b"PASS scheduler: cola y estados\n" in serial.read_bytes()
+                        assert b"PASS scheduler: registros bajo IRQ0\n" in serial.read_bytes()
 
                         def command(text):
                             start = serial.stat().st_size

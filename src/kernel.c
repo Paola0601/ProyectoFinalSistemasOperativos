@@ -19,6 +19,7 @@
 void task_context_demo(void);
 #elif defined(MINIOS_TEST_SCHEDULER)
 void scheduler_selftest(void);
+void scheduler_preemption_selftest(void);
 #endif
 
 void kmain(uint32_t magic, uint32_t mbi)
@@ -70,5 +71,8 @@ void kmain(uint32_t magic, uint32_t mbi)
     }
     irq_init();
     __asm__ volatile ("sti" : : : "memory");
+#if defined(MINIOS_TEST_SCHEDULER)
+    scheduler_preemption_selftest();
+#endif
     shell_run(mbi);
 }

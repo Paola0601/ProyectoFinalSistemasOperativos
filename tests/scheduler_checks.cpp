@@ -2,6 +2,9 @@
 
 extern "C" {
 #include "serial.h"
+
+volatile uint32_t scheduler_probe_ready = 0;
+int scheduler_preemption_registers(void);
 }
 
 namespace {
@@ -9,9 +12,11 @@ namespace {
 constexpr tasks::PCB process{3};
 tasks::TCB queue_tasks[scheduler::ReadyQueue::capacity + 1];
 tasks::TCB threads[3];
+tasks::TCB register_threads[2];
 char sequence[6];
 size_t length = 0;
 bool threads_ok = true;
+bool registers_ok = false;
 
 #define CHECK(expression) do { if (!(expression)) return false; } while (0)
 
@@ -104,10 +109,37 @@ bool check_cooperative()
     return true;
 }
 
+void hold_registers() { registers_ok = scheduler_preemption_registers() != 0; }
+void release_registers()
+{
+    while (scheduler_probe_ready != 1) {
+        __asm__ volatile ("" : : : "memory");
+    }
+    scheduler_probe_ready = 2;
+}
+
+bool check_preemption_registers()
+{
+    CHECK(scheduler::reset());
+    CHECK(tasks::initialize(register_threads[0], 40, process, hold_registers));
+    CHECK(tasks::initialize(register_threads[1], 41, process, release_registers));
+    CHECK(scheduler::add(register_threads[0]) && scheduler::add(register_threads[1]));
+    CHECK(scheduler::run(1));
+    CHECK(registers_ok && scheduler::task_at(0)->preemptions > 0);
+    CHECK(scheduler::reset());
+    return true;
+}
+
 }  // namespace
 
 extern "C" void scheduler_selftest(void)
 {
     const bool passed = check_queue() && check_capacity() && check_cooperative();
     serial_write(passed ? "PASS scheduler: cola y estados\n" : "FAIL scheduler: cola y estados\n");
+}
+
+extern "C" void scheduler_preemption_selftest(void)
+{
+    const bool passed = check_preemption_registers();
+    serial_write(passed ? "PASS scheduler: registros bajo IRQ0\n" : "FAIL scheduler: registros bajo IRQ0\n");
 }
