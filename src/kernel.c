@@ -17,6 +17,8 @@
 
 #if defined(MINIOS_TEST_TASK_CONTEXT)
 void task_context_demo(void);
+#elif defined(MINIOS_TEST_SCHEDULER)
+void scheduler_selftest(void);
 #endif
 
 void kmain(uint32_t magic, uint32_t mbi)
@@ -42,6 +44,8 @@ void kmain(uint32_t magic, uint32_t mbi)
     __asm__ volatile ("ud2");
 #elif defined(MINIOS_TEST_TASK_CONTEXT)
     task_context_demo();
+#elif defined(MINIOS_TEST_SCHEDULER)
+    scheduler_selftest();
 #endif
 
     // Modulo de memoria de Romina
