@@ -30,18 +30,23 @@ struct TCB {
     TaskState state = TaskState::Uninitialized;
     TaskEntry entry = nullptr;
     uint32_t* saved_stack = nullptr;
+    uint32_t launch_flags = 0;
     alignas(16) uint32_t stack[stack_words]{};
 };
 
 // El proceso y el TCB deben vivir hasta que el hilo termine.
+// Un TCB terminado se puede preparar de nuevo cuando ya salió del planificador.
 bool initialize(TCB& task, uint32_t tid, const PCB& process, TaskEntry entry);
 
-// Llamar desde el kernel, fuera de un hilo y sin interrupciones de hardware.
+// Llamar desde el kernel, fuera de un hilo. Preserva IF en cada contexto.
 // Devuelve el control cuando el hilo cede o termina.
 bool resume(TCB& task);
 
 // Cede la CPU al kernel. Devuelve true cuando el hilo se reanuda.
 bool yield();
+
+// Devuelve nullptr mientras el kernel está entre dos ejecuciones de hilos.
+TCB* current();
 
 }  // namespace tasks
 
