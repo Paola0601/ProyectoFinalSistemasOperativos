@@ -38,7 +38,7 @@ ifeq ($(SCHEDULER_TEST),1)
 OBJECTS += $(BUILD)/scheduler_checks.o
 endif
 
-.PHONY: all iso run run-nox clean exception-int3 exception-ud2 test-contexto
+.PHONY: all iso run run-nox clean exception-int3 exception-ud2 test-contexto test-scheduler
 
 all: $(ISO)
 
@@ -75,6 +75,10 @@ exception-ud2:
 test-contexto:
 	$(MAKE) BUILD=$(BUILD)/contexto TASK_CONTEXT_DEMO=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_TASK_CONTEXT" iso
 	$(PYTHON) tests/qemu_task_context.py "$(QEMU)" "$(BUILD)/contexto/miniOS.iso"
+
+test-scheduler:
+	$(MAKE) BUILD=$(BUILD)/scheduler SCHEDULER_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_SCHEDULER" iso
+	$(PYTHON) tests/qemu_scheduler.py "$(QEMU)" "$(BUILD)/scheduler/miniOS.iso"
 
 $(ISO): $(KERNEL) boot/grub/grub.cfg
 	@rm -rf $(ISODIR)
