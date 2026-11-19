@@ -10,6 +10,7 @@ extern "C" {
 namespace {
 
 constexpr tasks::PCB example_process{2};
+constexpr tasks::PCB blocking_process{5};
 constexpr uint32_t example_quantum = 3;
 tasks::TCB workers[3];
 char trace[9];
@@ -65,6 +66,7 @@ const char* state_name(tasks::TaskState state)
     case tasks::TaskState::Ready: return "Ready";
     case tasks::TaskState::Running: return "Running";
     case tasks::TaskState::Finished: return "Finished";
+    case tasks::TaskState::Blocked: return "Blocked";
     }
     return "Desconocido";
 }
@@ -85,26 +87,32 @@ void tasks_command(const char* args)
     }
 }
 
-void schedtest_command(const char* args)
+bool prepare_example(const tasks::TaskEntry* entries, size_t count, const tasks::PCB& process)
 {
-    if (*args) { console_line("Uso: schedtest"); return; }
     if (!scheduler::reset()) {
         console_line("ERROR: hay tareas pendientes en el planificador");
-        return;
+        return false;
     }
     checks_ok = true;
     trace_length = 0;
-    const tasks::TaskEntry entries[] = {worker_a, worker_b, worker_c};
-    for (size_t i = 0; i < 3; ++i) {
-        if (!tasks::initialize_dynamic(workers[i], i + 1, example_process, entries[i]) ||
+    for (size_t i = 0; i < count; ++i) {
+        if (!tasks::initialize_dynamic(workers[i], i + 1, process, entries[i]) ||
             !scheduler::add(workers[i])) {
             const bool released = workers[i].stack_frame == 0 || tasks::release_stack(workers[i]);
             const bool canceled = scheduler::cancel_pending();
             console_line(released && canceled ? "ERROR: no se pudieron preparar las pilas de los hilos"
                                              : "FAIL scheduler: no se pudieron devolver las pilas");
-            return;
+            return false;
         }
     }
+    return true;
+}
+
+void schedtest_command(const char* args)
+{
+    if (*args) { console_line("Uso: schedtest"); return; }
+    const tasks::TaskEntry entries[] = {worker_a, worker_b, worker_c};
+    if (!prepare_example(entries, 3, example_process)) return;
 
     console_line("Round Robin: 3 hilos, quantum de 3 ticks");
     bool passed = scheduler::run(example_quantum) && checks_ok && trace_length == sizeof(trace);
@@ -122,6 +130,55 @@ void schedtest_command(const char* args)
     if (!passed) (void)scheduler::cancel_pending();
 }
 
+void waiting_worker()
+{
+    volatile uint32_t counter = 73;
+    // Mantener IF=0 también comprueba que el bloqueo conserva las banderas.
+    const uint32_t flags = irq_save();
+    trace[trace_length++] = 'W';
+    if (!scheduler::block_current() || counter != 73 || tasks::current() != &workers[0])
+        checks_ok = false;
+    trace[trace_length++] = 'R';
+    ++counter;
+    irq_restore(flags);
+    const uint32_t start = pit_ticks();
+    if (!scheduler::sleep_ticks(2) || pit_ticks() - start < 2 || counter != 74)
+        checks_ok = false;
+    trace[trace_length++] = 'T';
+}
+
+void notifying_worker()
+{
+    const uint32_t flags = irq_save();
+    if (workers[0].state != tasks::TaskState::Blocked || workers[0].stack_frame == 0 ||
+        !workers[0].scheduled) checks_ok = false;
+    trace[trace_length++] = 'S';
+    if (!scheduler::wake(workers[0]) || scheduler::wake(workers[0])) checks_ok = false;
+    irq_restore(flags);
+}
+
+void blocktest_command(const char* args)
+{
+    if (*args) { console_line("Uso: blocktest"); return; }
+    const tasks::TaskEntry entries[] = {waiting_worker, notifying_worker};
+    if (!prepare_example(entries, 2, blocking_process)) return;
+    console_line("Bloqueo, despertar y reposo por 2 ticks");
+    bool passed = scheduler::run(example_quantum) && checks_ok && trace_length == 4;
+    console_write("Secuencia: ");
+    for (size_t i = 0; i < trace_length; ++i) {
+        console_putc(trace[i]);
+        if (trace[i] != "WSRT"[i]) passed = false;
+    }
+    console_putc('\n');
+    for (size_t i = 0; i < 2; ++i) {
+        if (workers[i].state != tasks::TaskState::Finished || workers[i].stack_frame != 0)
+            passed = false;
+    }
+    tasks_command("");
+    console_line(passed ? "PASS blocktest" : "FAIL blocktest");
+    if (!passed) (void)scheduler::cancel_pending();
+}
+
 }  // namespace
 
 extern "C" int scheduler_commands_init(void)
@@ -129,6 +186,7 @@ extern "C" int scheduler_commands_init(void)
     static const shell_command commands[] = {
         {"tasks", "muestra estados y turnos de los hilos registrados", tasks_command},
         {"schedtest", "prueba Round Robin preventivo con 3 hilos", schedtest_command},
+        {"blocktest", "prueba bloqueo, despertar y reposo de hilos", blocktest_command},
     };
     for (const shell_command& command : commands) {
         const int result = shell_register_command(&command);
