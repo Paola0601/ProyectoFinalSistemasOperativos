@@ -40,6 +40,8 @@ Ademas, repetir `python3 tests/qemu_irq.py`, `python3 tests/qemu_ramfs.py` y `py
 
 - Las funciones inspeccionan las tablas por direccion fisica **mientras la paginacion esta desactivada**. Para modificar tablas despues de activar PG se requerira acceso virtual seguro a sus frames o un mapeo recursivo.
 - Se reservan dos frames bajos en condiciones normales: directorio y tabla de identidad. `framesinfo` mostrara esos frames como ocupados.
+- La funcion `frames_alloc_below(0x00400000)` busca solamente frames libres por debajo de 4 MiB; no rechaza un frame alto si existe uno bajo disponible.
+- `paging_map()` rechaza explicitamente la pagina virtual cero. `pagingtest` comprueba esta proteccion.
 - Solo se prepara identidad para los primeros 4 MiB (excepto pagina cero). Antes de activar PG debe revisarse que kernel, pila, MBI, VGA, tablas e interacciones con IRQ queden accesibles y que `__kernel_end` permanezca por debajo del limite.
 - Se reserva la pagina cero sin mapear; todavia no se configura #PF/CR2 ni se activa CR0.PG.
 - No libera los frames de datos asociados a cada pagina. El propietario de cada frame debe gestionar su vida util.

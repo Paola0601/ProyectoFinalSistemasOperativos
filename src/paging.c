@@ -24,13 +24,9 @@ static void clear_page(uint32_t* page)
  * Reservamos las estructuras bajo 4 MiB para el futuro mapa identidad. */
 static uint32_t allocate_structure(void)
 {
-    uint32_t address = frames_alloc();
+    uint32_t address = frames_alloc_below(IDENTITY_LIMIT);
     if (!address)
         return 0u;
-    if (address >= IDENTITY_LIMIT) {
-        (void)frames_free(address);
-        return 0u;
-    }
     clear_page((uint32_t*)address);
     return address;
 }
@@ -53,7 +49,8 @@ static void release_structures(void)
 
 int paging_map(uint32_t virtual_address, uint32_t physical_address, uint32_t flags)
 {
-    if (!prepared || (virtual_address & (PAGING_PAGE_SIZE - 1u)) ||
+    if (!prepared || virtual_address == 0u ||
+        (virtual_address & (PAGING_PAGE_SIZE - 1u)) ||
         (physical_address & (PAGING_PAGE_SIZE - 1u)) || !physical_address ||
         (flags & ~(PAGING_WRITE | PAGING_USER)))
         return 0;
@@ -181,6 +178,11 @@ static void cmd_pagingtest(const char* args)
     uint32_t flags = 0u;
     int ok = frame != 0u;
     int mapped = 0;
+
+    /* Pagina cero debe permanecer ausente incluso ante mapeos explicitos. */
+    if (ok)
+        ok = !paging_map(0u, frame, PAGING_WRITE) &&
+             !paging_lookup(0u, &resolved, &flags);
 
     if (ok) {
         mapped = paging_map(virtual_address, frame, PAGING_WRITE);
