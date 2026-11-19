@@ -21,6 +21,7 @@ void task_context_demo(void);
 #elif defined(MINIOS_TEST_SCHEDULER)
 void scheduler_selftest(void);
 void scheduler_preemption_selftest(void);
+void scheduler_memory_selftest(void);
 #endif
 
 void kmain(uint32_t magic, uint32_t mbi)
@@ -56,6 +57,9 @@ void kmain(uint32_t magic, uint32_t mbi)
         console_line("ERROR: no se pudo inicializar el gestor de frames.");
         for (;;) { __asm__ volatile ("hlt"); }
     }
+#if defined(MINIOS_TEST_SCHEDULER)
+    scheduler_memory_selftest();
+#endif
 
     // Sistema de archivos RAMFS de Paola
     ramfs_init();
