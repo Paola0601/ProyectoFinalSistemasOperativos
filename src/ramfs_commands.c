@@ -21,9 +21,29 @@ static void decimal(size_t n)
     do { digits[i++] = '0' + n % 10; n /= 10; } while (n);
     while (i) console_putc(digits[--i]);
 }
+/* Extrae exactamente un nombre, permitiendo solo separadores al final.
+ * La validez del nombre sigue siendo responsabilidad de la API RAMFS. */
+static int single_name(const char* args, char* name, const char* usage)
+{
+    size_t length = 0;
+    while (*args == ' ' || *args == '\t') args++;
+    while (*args && *args != ' ' && *args != '\t') {
+        if (length == RAMFS_NAME_MAX) { report(RAMFS_INVALID); return 0; }
+        name[length++] = *args++;
+    }
+    name[length] = 0;
+    while (*args == ' ' || *args == '\t') args++;
+    if (!length || *args) { console_line(usage); return 0; }
+    return 1;
+}
+static int no_arguments(const char* args)
+{
+    while (*args == ' ' || *args == '\t') args++;
+    return !*args;
+}
 static void list(const char* args)
 {
-    if (*args) { console_line("Uso: ls"); return; }
+    if (!no_arguments(args)) { console_line("Uso: ls"); return; }
     size_t count = 0;
     for (size_t i = 0; i < RAMFS_MAX_FILES; i++) {
         struct ramfs_info info;
@@ -36,7 +56,7 @@ static void list(const char* args)
 }
 static void fsinfo(const char* args)
 {
-    if (*args) { console_line("Uso: fsinfo"); return; }
+    if (!no_arguments(args)) { console_line("Uso: fsinfo"); return; }
     size_t count = 0, bytes = 0;
     for (size_t i = 0; i < RAMFS_MAX_FILES; i++) {
         struct ramfs_info info;
@@ -53,12 +73,22 @@ static void fsinfo(const char* args)
     console_write("Capacidad por archivo: "); decimal(RAMFS_DATA_MAX); console_line(" bytes");
     console_line("Almacenamiento temporal: se pierde al reiniciar");
 }
-static void create(const char* args) { report(ramfs_create(args)); }
-static void remove_file(const char* args) { report(ramfs_remove(args)); }
+static void create(const char* args)
+{
+    char name[RAMFS_NAME_MAX + 1];
+    if (single_name(args, name, "Uso: touch nombre")) report(ramfs_create(name));
+}
+static void remove_file(const char* args)
+{
+    char name[RAMFS_NAME_MAX + 1];
+    if (single_name(args, name, "Uso: rm nombre")) report(ramfs_remove(name));
+}
 static void read_file(const char* args)
 {
+    char name[RAMFS_NAME_MAX + 1];
+    if (!single_name(args, name, "Uso: cat nombre")) return;
     char buffer[RAMFS_DATA_MAX]; size_t size;
-    int result = ramfs_read(args, buffer, sizeof(buffer), &size);
+    int result = ramfs_read(name, buffer, sizeof(buffer), &size);
     if (result != RAMFS_OK) { report(result); return; }
     for (size_t i = 0; i < size; i++) console_putc(buffer[i]);
     console_putc('\n');

@@ -34,7 +34,11 @@ ifeq ($(TASK_CONTEXT_DEMO),1)
 OBJECTS += $(BUILD)/task_context_demo.o $(BUILD)/task_context_registers.o
 endif
 
-.PHONY: all iso run run-nox clean exception-int3 exception-ud2 test-contexto
+ifeq ($(SCHEDULER_TEST),1)
+OBJECTS += $(BUILD)/scheduler_checks.o $(BUILD)/scheduler_registers.o $(BUILD)/scheduler_memory.o
+endif
+
+.PHONY: all iso run run-nox clean exception-int3 exception-ud2 test-contexto test-scheduler
 
 all: $(ISO)
 
@@ -53,6 +57,15 @@ $(BUILD)/task_context_demo.o: tests/task_context_demo.cpp Makefile | $(BUILD)
 $(BUILD)/task_context_registers.o: tests/task_context_registers.S Makefile | $(BUILD)
 	$(CC) $(ASFLAGS) $(DEPFLAGS) -c $< -o $@
 
+$(BUILD)/scheduler_checks.o: tests/scheduler_checks.cpp Makefile | $(BUILD)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
+
+$(BUILD)/scheduler_registers.o: tests/scheduler_registers.S Makefile | $(BUILD)
+	$(CC) $(ASFLAGS) $(DEPFLAGS) -c $< -o $@
+
+$(BUILD)/scheduler_memory.o: tests/scheduler_memory.cpp Makefile | $(BUILD)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
+
 $(KERNEL): $(OBJECTS) linker.ld | $(BUILD)
 	$(LD) $(LDFLAGS) -o $@ $(OBJECTS)
 	@echo "==> Kernel enlazado: $@"
@@ -68,6 +81,10 @@ exception-ud2:
 test-contexto:
 	$(MAKE) BUILD=$(BUILD)/contexto TASK_CONTEXT_DEMO=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_TASK_CONTEXT" iso
 	$(PYTHON) tests/qemu_task_context.py "$(QEMU)" "$(BUILD)/contexto/miniOS.iso"
+
+test-scheduler:
+	$(MAKE) BUILD=$(BUILD)/scheduler SCHEDULER_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_SCHEDULER" iso
+	$(PYTHON) tests/qemu_scheduler.py "$(QEMU)" "$(BUILD)/scheduler/miniOS.iso"
 
 $(ISO): $(KERNEL) boot/grub/grub.cfg
 	@rm -rf $(ISODIR)

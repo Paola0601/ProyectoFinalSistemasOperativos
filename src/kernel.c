@@ -13,11 +13,16 @@
 #include "console.h"
 #include "irq.h"
 #include "pit.h"
+#include "scheduler.h"
 
 #define MULTIBOOT2_BOOTLOADER_MAGIC 0x36D76289u
 
 #if defined(MINIOS_TEST_TASK_CONTEXT)
 void task_context_demo(void);
+#elif defined(MINIOS_TEST_SCHEDULER)
+void scheduler_selftest(void);
+void scheduler_preemption_selftest(void);
+void scheduler_memory_selftest(void);
 #endif
 
 void kmain(uint32_t magic, uint32_t mbi)
@@ -43,6 +48,8 @@ void kmain(uint32_t magic, uint32_t mbi)
     __asm__ volatile ("ud2");
 #elif defined(MINIOS_TEST_TASK_CONTEXT)
     task_context_demo();
+#elif defined(MINIOS_TEST_SCHEDULER)
+    scheduler_selftest();
 #endif
 
     // Modulo de memoria de Romina
@@ -51,6 +58,9 @@ void kmain(uint32_t magic, uint32_t mbi)
         console_line("ERROR: no se pudo inicializar el gestor de frames.");
         for (;;) { __asm__ volatile ("hlt"); }
     }
+#if defined(MINIOS_TEST_SCHEDULER)
+    scheduler_memory_selftest();
+#endif
 
     // Sistema de archivos RAMFS de Paola
     ramfs_init();
@@ -82,8 +92,14 @@ void kmain(uint32_t magic, uint32_t mbi)
         console_line("ERROR: ticks registration failed.");
         for (;;) { __asm__ volatile ("hlt"); }
     }
-
+    if (scheduler_commands_init() != SHELL_REGISTER_OK) {
+        console_line("ERROR: no se pudieron registrar los comandos de tareas.");
+        for (;;) { __asm__ volatile ("hlt"); }
+    }
     irq_init();
     __asm__ volatile ("sti" : : : "memory");
+#if defined(MINIOS_TEST_SCHEDULER)
+    scheduler_preemption_selftest();
+#endif
     shell_run(mbi);
 }
