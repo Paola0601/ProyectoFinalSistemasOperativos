@@ -37,3 +37,6 @@ SECTIONS
         *(.eh_frame*)
     }
 }
+
+/* Fin de la imagen del kernel en memoria. */
+PROVIDE(__kernel_end = .);

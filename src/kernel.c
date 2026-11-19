@@ -7,6 +7,7 @@
 #include "serial.h"
 #include "shell.h"
 #include "memory_map.h"
+#include "frames.h"
 #include "ramfs.h"
 #include "console.h"
 #include "irq.h"
@@ -51,6 +52,10 @@ void kmain(uint32_t magic, uint32_t mbi)
 
     // Modulo de memoria de Romina
     memory_map_print(mbi);
+    if (!frames_init(mbi)) {
+        console_line("ERROR: no se pudo inicializar el gestor de frames.");
+        for (;;) { __asm__ volatile ("hlt"); }
+    }
 
     // Sistema de archivos RAMFS de Paola
     ramfs_init();
@@ -61,6 +66,13 @@ void kmain(uint32_t magic, uint32_t mbi)
         }
     }
 
+    // Comandos del gestor de frames de Romina
+    if (frames_commands_init() != SHELL_REGISTER_OK) {
+        console_line("ERROR: no se pudieron registrar los comandos de frames.");
+        for (;;) { __asm__ volatile ("hlt"); }
+    }
+
+    // Temporizador e interrupciones de Jose
     if (pit_commands_init() != SHELL_REGISTER_OK) {
         console_line("ERROR: ticks registration failed.");
         for (;;) { __asm__ volatile ("hlt"); }
