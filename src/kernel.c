@@ -8,6 +8,7 @@
 #include "shell.h"
 #include "memory_map.h"
 #include "frames.h"
+#include "paging.h"
 #include "ramfs.h"
 #include "console.h"
 #include "irq.h"
@@ -63,6 +64,16 @@ void kmain(uint32_t magic, uint32_t mbi)
     // Comandos del gestor de frames de Romina
     if (frames_commands_init() != SHELL_REGISTER_OK) {
         console_line("ERROR: no se pudieron registrar los comandos de frames.");
+        for (;;) { __asm__ volatile ("hlt"); }
+    }
+
+    // Preparacion de las tablas de paginas de Romina (sin activar PG)
+    if (!paging_prepare()) {
+        console_line("ERROR: no se pudieron preparar las tablas de paginas.");
+        for (;;) { __asm__ volatile ("hlt"); }
+    }
+    if (paging_commands_init() != SHELL_REGISTER_OK) {
+        console_line("ERROR: no se pudieron registrar comandos de paging.");
         for (;;) { __asm__ volatile ("hlt"); }
     }
 
