@@ -5,7 +5,7 @@
 
 namespace scheduler {
 
-// Cola FIFO del planificador. Solo se modifica fuera de los handlers de IRQ.
+// Cola FIFO. El planificador deshabilita IRQ al compartirla con los handlers.
 class ReadyQueue {
 public:
     static constexpr size_t capacity = 16;
