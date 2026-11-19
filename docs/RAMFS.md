@@ -108,3 +108,15 @@ sin cambios, ausencia de OK y recuperacion con una orden corta posterior.
 
 Resultado de regresion: API RAMFS y registro PASS; 12 casos de shell y 76
 casos RAMFS en QEMU PASS, incluidos limites exactos y rechazo sin cambios.
+
+## Cierre de operaciones y errores (19/11/2026)
+
+touch/cat/rm exigen exactamente un nombre. Aceptan espacios o tabulaciones
+finales, pero rechazan argumentos adicionales antes de ejecutar la operacion.
+Las ordenes incompletas indican su uso; ls/fsinfo aceptan solo separadores
+finales. La API sigue validando nombres y capacidad. write/append conservan
+espacios internos del contenido y su comportamiento de reemplazo/concatenacion.
+
+Ejecutar python3 tests/qemu_ramfs_errors.py para probar estas validaciones,
+limites de nombres de 31/32 caracteres, inexistentes y preservacion de datos
+tras errores. No incorpora scheduler, paginacion ni bloqueos concurrentes.
