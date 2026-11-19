@@ -24,12 +24,14 @@ bool check_queue()
 {
     scheduler::ReadyQueue queue;
     CHECK(queue.size() == 0 && queue.pop() == nullptr);
+    CHECK(!queue.contains(queue_tasks[0]));
     CHECK(!queue.push(queue_tasks[0]));
     for (tasks::TCB& task : queue_tasks) task.state = tasks::TaskState::Ready;
     for (size_t i = 0; i < queue.capacity; ++i) CHECK(queue.push(queue_tasks[i]));
     CHECK(!queue.push(queue_tasks[0]));
     CHECK(!queue.push(queue_tasks[queue.capacity]));
     CHECK(queue.size() == queue.capacity);
+    CHECK(queue.contains(queue_tasks[0]) && !queue.contains(queue_tasks[queue.capacity]));
 
     for (size_t i = 0; i < 8; ++i) CHECK(queue.pop() == &queue_tasks[i]);
     CHECK(!queue.push(queue_tasks[8]));  // Duplicado incluso con espacio libre.
@@ -37,6 +39,7 @@ bool check_queue()
     for (size_t i = 8; i < queue.capacity; ++i) CHECK(queue.pop() == &queue_tasks[i]);
     for (size_t i = 0; i < 8; ++i) CHECK(queue.pop() == &queue_tasks[i]);
     CHECK(queue.size() == 0 && queue.pop() == nullptr);
+    CHECK(!queue.contains(queue_tasks[0]));
     queue_tasks[0].state = tasks::TaskState::Finished;
     CHECK(!queue.push(queue_tasks[0]));
     return true;

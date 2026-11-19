@@ -102,6 +102,11 @@ void sleeping_worker()
     const uint32_t flags = irq_save();
     if ((flags & 0x200u) == 0 || scheduler::sleep_ticks(1)) threads_ok = false;
     irq_restore(flags);
+    // Reposos cortos repetidos ejercitan el despertar junto al retorno al kernel.
+    for (size_t i = 0; i < 32; ++i) {
+        const uint32_t tick = pit_ticks();
+        if (!scheduler::sleep_ticks(1) || pit_ticks() - tick < 1) threads_ok = false;
+    }
 }
 
 void early_sleeper()

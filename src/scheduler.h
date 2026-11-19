@@ -42,7 +42,7 @@ bool sleep_ticks(uint32_t ticks);
 extern "C" {
 #endif
 
-/* IRQ0 llama después del EOI al PIC. Ignora ticks fuera de un hilo. */
+/* IRQ0 llama después del EOI: despierta plazos y contabiliza el hilo actual. */
 void scheduler_on_timer(void);
 int scheduler_commands_init(void);
 

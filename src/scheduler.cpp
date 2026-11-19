@@ -171,7 +171,9 @@ bool run(uint32_t quantum_ticks)
         }
         {
             IrqGuard guard;
-            if (task->state == tasks::TaskState::Ready && !ready.push(*task)) {
+            // IRQ0 pudo despertarlo al restaurar IF antes de llegar aquí.
+            if (task->state == tasks::TaskState::Ready && !ready.contains(*task) &&
+                !ready.push(*task)) {
                 success = false;
                 break;
             }
