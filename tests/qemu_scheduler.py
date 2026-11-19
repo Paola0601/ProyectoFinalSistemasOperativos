@@ -76,7 +76,8 @@ def main(qemu, iso, memory="128M"):
                             return tuple(int(value, 16) for value in match.groups())
 
                         initial_frames = frame_counts()
-                        assert initial_frames[0] == initial_frames[1] and initial_frames[2] == 0
+                        assert initial_frames[0] == initial_frames[1] + initial_frames[2], initial_frames
+                        assert initial_frames[2] == 2, "Paginacion debe reservar dos frames al iniciar" 
                         assert "Sin tareas registradas" in command("tasks")
                         help_output = command("help")
                         assert "  tasks - " in help_output and "  schedtest - " in help_output
