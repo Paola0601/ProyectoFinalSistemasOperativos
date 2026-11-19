@@ -31,12 +31,21 @@ struct TCB {
     TaskEntry entry = nullptr;
     uint32_t* saved_stack = nullptr;
     uint32_t launch_flags = 0;
+    uint32_t stack_frame = 0;
+    bool scheduled = false;
     alignas(16) uint32_t stack[stack_words]{};
 };
 
 // El proceso y el TCB deben vivir hasta que el hilo termine.
 // Un TCB terminado se puede preparar de nuevo cuando ya salió del planificador.
 bool initialize(TCB& task, uint32_t tid, const PCB& process, TaskEntry entry);
+
+// Pila de un frame de Romina. Requiere frames_init y mapeo identidad.
+bool initialize_dynamic(TCB& task, uint32_t tid, const PCB& process, TaskEntry entry);
+
+// Libera una pila dinámica terminada o preparada que esté fuera del planificador.
+bool release_stack(TCB& task);
+const uint32_t* stack_begin(const TCB& task);
 
 // Llamar desde el kernel, fuera de un hilo. Preserva IF en cada contexto.
 // Devuelve el control cuando el hilo cede o termina.
