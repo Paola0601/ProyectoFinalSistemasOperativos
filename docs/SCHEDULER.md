@@ -54,6 +54,8 @@ estado `Ready`. El planificador registra un TID único para cada hilo admitido.
 Al despachar un hilo, `tasks::resume` lo cambia de `Ready` a `Running`.
 Al ceder o agotar el quantum vuelve a `Ready` y se coloca al final de la cola.
 Al retornar su función de entrada queda `Finished` y sale de la cola.
+Desde el avance del 19/11, un hilo puede pasar a `Blocked` y conservar su pila
+fuera de la cola. El despertar lo devuelve a `Ready`; ver `BLOQUEO.md`.
 
 `scheduler::reset()` permite comenzar otro grupo después de que termine el
 anterior. Los TCB y PCB deben seguir existiendo mientras se consultan sus datos.
@@ -143,5 +145,5 @@ El gestor de frames reserva la imagen completa del kernel, incluidas esas pilas.
 La futura paginación deberá mantener o sustituir ese mapeo antes de usar los frames
 como pilas. El planificador trabaja en un solo procesador.
 
-El bloqueo y despertar corresponden al 19/11, la sincronización al 20/11 y la
-detección de deadlocks al 21/11, según el cronograma del equipo.
+El bloqueo y despertar del 19/11 están descritos en `BLOQUEO.md`. La
+sincronización corresponde al 20/11 y los deadlocks al 21/11 del cronograma.
