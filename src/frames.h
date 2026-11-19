@@ -17,6 +17,9 @@ int frames_init(uint32_t mbi);
 /* Devuelve una direccion fisica, no un puntero a memoria virtual. */
 uint32_t frames_alloc(void);
 
+/* Reserva un frame debajo de limite_exclusivo, sin tomar frames mas altos. */
+uint32_t frames_alloc_below(uint32_t limite_exclusivo);
+
 /* Solo libera frames obtenidos mediante frames_alloc; rechaza doble liberacion. */
 int frames_free(uint32_t physical_address);
 

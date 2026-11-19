@@ -234,6 +234,31 @@ uint32_t frames_alloc(void)
     return 0u;
 }
 
+/* Busca solo frames elegibles y libres con direccion fisica < limite_exclusivo.
+ * No consume temporalmente frames fuera de ese intervalo. */
+uint32_t frames_alloc_below(uint32_t limite_exclusivo)
+{
+    uint32_t flags = lock_irq();
+    if (!initialized || free_frames == 0u || limite_exclusivo <= FRAME_SIZE) {
+        unlock_irq(flags);
+        return 0u;
+    }
+    uint32_t last_frame = limite_exclusivo / FRAME_SIZE;
+    if (last_frame > FRAME_COUNT)
+        last_frame = FRAME_COUNT;
+
+    for (uint32_t f = 1u; f < last_frame; ++f) {
+        if (bit_set(eligible, f) && !bit_set(occupied, f)) {
+            occupied[bit_word(f)] |= bit_mask(f);
+            --free_frames;
+            unlock_irq(flags);
+            return f * FRAME_SIZE;
+        }
+    }
+    unlock_irq(flags);
+    return 0u;
+}
+
 int frames_free(uint32_t physical_address)
 {
     uint32_t flags = lock_irq();
