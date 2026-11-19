@@ -14,6 +14,7 @@ enum class TaskState : uint8_t {
     Ready,
     Running,
     Finished,
+    Blocked,
 };
 
 using TaskEntry = void (*)();
@@ -48,11 +49,14 @@ bool release_stack(TCB& task);
 const uint32_t* stack_begin(const TCB& task);
 
 // Llamar desde el kernel, fuera de un hilo. Preserva IF en cada contexto.
-// Devuelve el control cuando el hilo cede o termina.
+// Devuelve el control cuando el hilo cede, se bloquea o termina.
 bool resume(TCB& task);
 
 // Cede la CPU al kernel. Devuelve true cuando el hilo se reanuda.
 bool yield();
+
+// Uso del planificador: suspende un hilo registrado hasta que lo despierten.
+bool block();
 
 // Devuelve nullptr mientras el kernel está entre dos ejecuciones de hilos.
 TCB* current();

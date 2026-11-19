@@ -5,7 +5,7 @@
 
 namespace scheduler {
 
-// Cola FIFO del planificador. Solo se modifica fuera de los handlers de IRQ.
+// Cola FIFO. El planificador deshabilita IRQ al compartirla con los handlers.
 class ReadyQueue {
 public:
     static constexpr size_t capacity = 16;
@@ -13,9 +13,7 @@ public:
     bool push(tasks::TCB& task)
     {
         if (task.state != tasks::TaskState::Ready || count_ == capacity) return false;
-        for (size_t i = 0; i < count_; ++i) {
-            if (entries_[(head_ + i) % capacity] == &task) return false;
-        }
+        if (contains(task)) return false;
         entries_[(head_ + count_) % capacity] = &task;
         ++count_;
         return true;
@@ -32,6 +30,14 @@ public:
     }
 
     size_t size() const { return count_; }
+
+    bool contains(const tasks::TCB& task) const
+    {
+        for (size_t i = 0; i < count_; ++i) {
+            if (entries_[(head_ + i) % capacity] == &task) return true;
+        }
+        return false;
+    }
 
 private:
     tasks::TCB* entries_[capacity]{};

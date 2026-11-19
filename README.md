@@ -58,3 +58,11 @@ se obtienen del gestor de frames y se devuelven al terminar. `framesinfo` permit
 comprobar la recuperación de memoria. La orden `make test-scheduler` comprueba
 el planificador en QEMU desde Linux. La explicación
 del contexto interrumpido, los comandos y las pruebas están en `docs/SCHEDULER.md`.
+
+## Bloqueo y despertar
+
+La consola incluye `blocktest`: dos hilos comprueban el bloqueo, el despertar y
+el reposo por ticks conservando el contexto. La salida esperada es
+`Secuencia: WSRT` y `PASS blocktest`. Las pilas se devuelven al terminar.
+En Linux, `make test-bloqueo` ejecuta las comprobaciones automáticas en QEMU.
+La interfaz, los estados y las pruebas están explicados en `docs/BLOQUEO.md`.
