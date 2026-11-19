@@ -53,6 +53,8 @@ en el kernel y los hilos comparten su espacio de direcciones.
 ## Planificación Round Robin
 
 La consola normal incluye `schedtest` para ejecutar tres hilos con un quantum
-de tres ticks del PIT y `tasks` para consultar sus estados y turnos. Ejecutar
-`make test-scheduler` en Linux comprueba el planificador en QEMU. La explicación
+de tres ticks del PIT y `tasks` para consultar sus estados y turnos. Las pilas
+se obtienen del gestor de frames y se devuelven al terminar. `framesinfo` permite
+comprobar la recuperación de memoria. La orden `make test-scheduler` comprueba
+el planificador en QEMU desde Linux. La explicación
 del contexto interrumpido, los comandos y las pruebas están en `docs/SCHEDULER.md`.
