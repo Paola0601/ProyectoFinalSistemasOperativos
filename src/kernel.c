@@ -23,6 +23,9 @@ void task_context_demo(void);
 void scheduler_selftest(void);
 void scheduler_preemption_selftest(void);
 void scheduler_memory_selftest(void);
+#elif defined(MINIOS_TEST_BLOCKING)
+void blocking_selftest(void);
+void blocking_timer_selftest(void);
 #endif
 
 void kmain(uint32_t magic, uint32_t mbi)
@@ -60,6 +63,8 @@ void kmain(uint32_t magic, uint32_t mbi)
     }
 #if defined(MINIOS_TEST_SCHEDULER)
     scheduler_memory_selftest();
+#elif defined(MINIOS_TEST_BLOCKING)
+    blocking_selftest();
 #endif
 
     // Sistema de archivos RAMFS de Paola
@@ -100,6 +105,8 @@ void kmain(uint32_t magic, uint32_t mbi)
     __asm__ volatile ("sti" : : : "memory");
 #if defined(MINIOS_TEST_SCHEDULER)
     scheduler_preemption_selftest();
+#elif defined(MINIOS_TEST_BLOCKING)
+    blocking_timer_selftest();
 #endif
     shell_run(mbi);
 }

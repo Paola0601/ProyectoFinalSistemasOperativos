@@ -38,7 +38,11 @@ ifeq ($(SCHEDULER_TEST),1)
 OBJECTS += $(BUILD)/scheduler_checks.o $(BUILD)/scheduler_registers.o $(BUILD)/scheduler_memory.o
 endif
 
-.PHONY: all iso run run-nox clean exception-int3 exception-ud2 test-contexto test-scheduler
+ifeq ($(BLOCKING_TEST),1)
+OBJECTS += $(BUILD)/blocking_checks.o
+endif
+
+.PHONY: all iso run run-nox clean exception-int3 exception-ud2 test-contexto test-scheduler test-bloqueo
 
 all: $(ISO)
 
@@ -66,6 +70,9 @@ $(BUILD)/scheduler_registers.o: tests/scheduler_registers.S Makefile | $(BUILD)
 $(BUILD)/scheduler_memory.o: tests/scheduler_memory.cpp Makefile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 
+$(BUILD)/blocking_checks.o: tests/blocking_checks.cpp Makefile | $(BUILD)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
+
 $(KERNEL): $(OBJECTS) linker.ld | $(BUILD)
 	$(LD) $(LDFLAGS) -o $@ $(OBJECTS)
 	@echo "==> Kernel enlazado: $@"
@@ -85,6 +92,10 @@ test-contexto:
 test-scheduler:
 	$(MAKE) BUILD=$(BUILD)/scheduler SCHEDULER_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_SCHEDULER" iso
 	$(PYTHON) tests/qemu_scheduler.py "$(QEMU)" "$(BUILD)/scheduler/miniOS.iso"
+
+test-bloqueo:
+	$(MAKE) BUILD=$(BUILD)/bloqueo BLOCKING_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_BLOCKING" iso
+	$(PYTHON) tests/qemu_blocking.py "$(QEMU)" "$(BUILD)/bloqueo/miniOS.iso"
 
 $(ISO): $(KERNEL) boot/grub/grub.cfg
 	@rm -rf $(ISODIR)
