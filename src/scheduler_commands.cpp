@@ -20,7 +20,7 @@ void worker(size_t index)
 {
     volatile uint32_t counter = 100 * (index + 1);
     const uint32_t address = reinterpret_cast<uint32_t>(&counter);
-    const uint32_t bottom = reinterpret_cast<uint32_t>(workers[index].stack);
+    const uint32_t bottom = reinterpret_cast<uint32_t>(tasks::stack_begin(workers[index]));
     if (address < bottom || address > bottom + sizeof(workers[index].stack) - sizeof(counter)) {
         checks_ok = false;
         return;
@@ -96,9 +96,12 @@ void schedtest_command(const char* args)
     trace_length = 0;
     const tasks::TaskEntry entries[] = {worker_a, worker_b, worker_c};
     for (size_t i = 0; i < 3; ++i) {
-        if (!tasks::initialize(workers[i], i + 1, example_process, entries[i]) ||
+        if (!tasks::initialize_dynamic(workers[i], i + 1, example_process, entries[i]) ||
             !scheduler::add(workers[i])) {
-            console_line("FAIL scheduler: no se pudieron registrar los hilos");
+            const bool released = workers[i].stack_frame == 0 || tasks::release_stack(workers[i]);
+            const bool canceled = scheduler::cancel_pending();
+            console_line(released && canceled ? "ERROR: no se pudieron preparar las pilas de los hilos"
+                                             : "FAIL scheduler: no se pudieron devolver las pilas");
             return;
         }
     }
@@ -110,11 +113,13 @@ void schedtest_command(const char* args)
     console_putc('\n');
     for (size_t i = 0; i < 3; ++i) {
         const scheduler::TaskInfo& info = *scheduler::task_at(i);
-        if (workers[i].state != tasks::TaskState::Finished || info.preemptions == 0)
+        if (workers[i].state != tasks::TaskState::Finished || workers[i].stack_frame != 0 ||
+            info.preemptions == 0)
             passed = false;
     }
     tasks_command("");
     console_line(passed ? "PASS scheduler" : "FAIL scheduler");
+    if (!passed) (void)scheduler::cancel_pending();
 }
 
 }  // namespace
