@@ -6,6 +6,11 @@
 /* Frames fisicos de 4 KiB. Direccion 0 significa fallo de asignacion. */
 #define FRAME_SIZE 4096u
 
+/* Compatibilidad con modulos escritos en C++. */
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* Inicializar a partir de Multiboot2; falla de forma segura con datos invalidos. */
 int frames_init(uint32_t mbi);
 
@@ -17,5 +22,9 @@ int frames_free(uint32_t physical_address);
 
 /* Registrar comandos framesinfo y frametest sin modificar shell.c. */
 int frames_commands_init(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
