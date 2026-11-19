@@ -20,6 +20,9 @@ uint32_t slice_ticks = 0;
 bool reset()
 {
     if (active || tasks::current() != nullptr || ready.size() != 0) return false;
+    for (size_t i = 0; i < record_count; ++i) {
+        if (records[i].task->scheduled) return false;
+    }
     for (size_t i = 0; i < record_count; ++i) records[i] = {};
     record_count = 0;
     return true;
@@ -27,14 +30,30 @@ bool reset()
 
 bool add(tasks::TCB& task)
 {
-    if (active || tasks::current() != nullptr || record_count == ReadyQueue::capacity)
+    if (active || tasks::current() != nullptr || task.scheduled ||
+        record_count == ReadyQueue::capacity)
         return false;
     for (size_t i = 0; i < record_count; ++i) {
         if (records[i].task == &task || records[i].task->tid == task.tid) return false;
     }
     if (!ready.push(task)) return false;
+    task.scheduled = true;
     records[record_count++] = {&task, 0, 0, 0};
     return true;
+}
+
+bool cancel_pending()
+{
+    if (active || tasks::current() != nullptr) return false;
+    bool released = true;
+    while (ready.size() != 0) (void)ready.pop();
+    for (size_t i = 0; i < record_count; ++i) {
+        tasks::TCB* task = records[i].task;
+        task->scheduled = false;
+        task->state = tasks::TaskState::Finished;
+        if (!tasks::release_stack(*task)) released = false;
+    }
+    return released && reset();
 }
 
 size_t task_count() { return record_count; }
@@ -72,6 +91,13 @@ bool run(uint32_t quantum_ticks)
             task->state != tasks::TaskState::Finished) {
             success = false;
             break;
+        }
+        if (task->state == tasks::TaskState::Finished) {
+            task->scheduled = false;
+            if (!tasks::release_stack(*task)) {
+                success = false;
+                break;
+            }
         }
     }
     active_record = nullptr;

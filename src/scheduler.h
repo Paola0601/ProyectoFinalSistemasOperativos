@@ -17,6 +17,8 @@ struct TaskInfo {
 
 // Las tareas registradas deben seguir existiendo hasta el siguiente reset.
 bool reset();
+// Cancela el grupo pendiente desde el kernel y devuelve sus pilas dinámicas.
+bool cancel_pending();
 bool add(tasks::TCB& task);
 size_t task_count();
 const TaskInfo* task_at(size_t index);
