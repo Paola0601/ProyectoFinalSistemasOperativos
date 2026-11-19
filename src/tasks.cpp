@@ -55,6 +55,18 @@ bool prepare_context(TCB& task, uint32_t tid, const PCB& process, TaskEntry entr
     return true;
 }
 
+bool suspend(TaskState state)
+{
+    const uint32_t flags = irq_save();
+    if (running == nullptr || (state == TaskState::Blocked && !running->scheduled)) {
+        irq_restore(flags);
+        return false;
+    }
+    return_to_kernel(state);
+    irq_restore(flags);
+    return true;
+}
+
 }  // namespace
 
 bool initialize(TCB& task, uint32_t tid, const PCB& process, TaskEntry entry)
@@ -110,16 +122,10 @@ bool resume(TCB& task)
 
 bool yield()
 {
-    const uint32_t flags = irq_save();
-    if (running == nullptr) {
-        irq_restore(flags);
-        return false;
-    }
-
-    return_to_kernel(TaskState::Ready);
-    irq_restore(flags);
-    return true;
+    return suspend(TaskState::Ready);
 }
+
+bool block() { return suspend(TaskState::Blocked); }
 
 TCB* current() { return running; }
 

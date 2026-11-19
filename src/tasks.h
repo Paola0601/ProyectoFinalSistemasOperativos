@@ -14,6 +14,7 @@ enum class TaskState : uint8_t {
     Ready,
     Running,
     Finished,
+    Blocked,
 };
 
 using TaskEntry = void (*)();
@@ -53,6 +54,9 @@ bool resume(TCB& task);
 
 // Cede la CPU al kernel. Devuelve true cuando el hilo se reanuda.
 bool yield();
+
+// Uso del planificador: suspende un hilo registrado hasta que lo despierten.
+bool block();
 
 // Devuelve nullptr mientras el kernel está entre dos ejecuciones de hilos.
 TCB* current();
