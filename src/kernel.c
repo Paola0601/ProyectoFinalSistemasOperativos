@@ -82,13 +82,17 @@ void kmain(uint32_t magic, uint32_t mbi)
         for (;;) { __asm__ volatile ("hlt"); }
     }
 
-    // Preparacion de las tablas de paginas de Romina (sin activar PG)
+    // Preparacion y activacion de paginacion de Romina
     if (!paging_prepare()) {
         console_line("ERROR: no se pudieron preparar las tablas de paginas.");
         for (;;) { __asm__ volatile ("hlt"); }
     }
     if (paging_commands_init() != SHELL_REGISTER_OK) {
         console_line("ERROR: no se pudieron registrar comandos de paging.");
+        for (;;) { __asm__ volatile ("hlt"); }
+    }
+    if (!paging_enable()) {
+        console_line("ERROR: no se pudo activar la paginacion.");
         for (;;) { __asm__ volatile ("hlt"); }
     }
 

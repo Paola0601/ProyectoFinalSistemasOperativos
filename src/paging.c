@@ -5,7 +5,9 @@
 
 #define ENTRY_COUNT 1024u
 #define ADDRESS_MASK 0xFFFFF000u
-#define IDENTITY_LIMIT 0x00400000u
+/* 1 GiB de identidad para las pruebas de QEMU con hasta 256 MiB de RAM. */
+#define IDENTITY_LIMIT 0x40000000u
+#define STRUCTURE_LIMIT 0x00400000u
 
 extern char __kernel_end[];
 
@@ -24,11 +26,25 @@ static void clear_page(uint32_t* page)
  * Reservamos las estructuras bajo 4 MiB para el futuro mapa identidad. */
 static uint32_t allocate_structure(void)
 {
-    uint32_t address = frames_alloc_below(IDENTITY_LIMIT);
+    uint32_t address = frames_alloc_below(STRUCTURE_LIMIT);
     if (!address)
         return 0u;
     clear_page((uint32_t*)address);
     return address;
+}
+
+int paging_is_enabled(void)
+{
+    uint32_t cr0;
+    __asm__ volatile ("mov %%cr0, %0" : "=r"(cr0));
+    return (cr0 & 0x80000000u) != 0u;
+}
+
+/* Una entrada modificada no debe quedar obsoleta en la TLB. */
+static void invalidate_virtual(uint32_t address)
+{
+    if (paging_is_enabled())
+        __asm__ volatile ("invlpg (%0)" : : "r"(address) : "memory");
 }
 
 static void release_structures(void)
@@ -75,6 +91,7 @@ int paging_map(uint32_t virtual_address, uint32_t physical_address, uint32_t fla
         directory[pd_index] |= PAGING_USER;
     table[pt_index] = physical_address | PAGING_PRESENT |
         (flags & (PAGING_WRITE | PAGING_USER));
+    invalidate_virtual(virtual_address);
     return 1;
 }
 
@@ -112,6 +129,7 @@ int paging_unmap(uint32_t virtual_address)
     if (!(table[pt_index] & PAGING_PRESENT))
         return 0;
     table[pt_index] = 0u;
+    invalidate_virtual(virtual_address);
 
     for (uint32_t i = 0u; i < ENTRY_COUNT; ++i) {
         if (table[i] & PAGING_PRESENT)
@@ -146,6 +164,24 @@ int paging_prepare(void)
     return 1;
 }
 
+int paging_enable(void)
+{
+    if (!prepared || !directory_physical)
+        return 0;
+    if (paging_is_enabled())
+        return 1;
+
+    uint32_t cr0;
+    __asm__ volatile ("mov %%cr0, %0" : "=r"(cr0));
+    if (!(cr0 & 1u))
+        return 0; /* Requiere modo protegido (CR0.PE). */
+
+    __asm__ volatile ("mov %0, %%cr3" : : "r"(directory_physical) : "memory");
+    cr0 |= 0x80000000u;
+    __asm__ volatile ("mov %0, %%cr0" : : "r"(cr0) : "memory");
+    return paging_is_enabled();
+}
+
 uint32_t paging_directory_phys(void)
 {
     return prepared ? directory_physical : 0u;
@@ -158,15 +194,17 @@ static void cmd_paginginfo(const char* args)
         console_line("[paging] Estructuras sin preparar.");
         return;
     }
-    console_line("=== PAGINACION (SIN ACTIVAR) ===");
+    console_line(paging_is_enabled() ? "=== PAGINACION (ACTIVA) ===" :
+                                    "=== PAGINACION (SIN ACTIVAR) ===");
     console_write("Directorio fisico: ");
     console_hex(directory_physical);
     console_putc('\n');
     console_write("Tablas activas: ");
     console_hex(table_count);
     console_putc('\n');
-    console_line("Identidad: 0x00001000-0x003FFFFF; pagina cero ausente.");
-    console_line("CR0.PG permanece desactivado.");
+    console_line("Identidad: 0x00001000-0x3FFFFFFF; pagina cero ausente.");
+    console_line(paging_is_enabled() ? "CR0.PG activado." :
+                                       "CR0.PG desactivado.");
 }
 
 static void cmd_pagingtest(const char* args)
@@ -193,6 +231,20 @@ static void cmd_pagingtest(const char* args)
                  (PAGING_PRESENT | PAGING_WRITE) &&
              !paging_map(virtual_address, frame, PAGING_WRITE);
     }
+    /* Verifica una traduccion real de la MMU, no solo las entradas de tablas. */
+    if (ok && mapped) {
+        if (!paging_is_enabled() || frame >= IDENTITY_LIMIT) {
+            ok = 0;
+        } else {
+            volatile uint32_t* physical_word = (volatile uint32_t*)(frame + 128u);
+            volatile uint32_t* virtual_word = (volatile uint32_t*)(virtual_address + 128u);
+            uint32_t original = *physical_word;
+            *virtual_word = 0xC0DEF00Du;
+            if (*physical_word != 0xC0DEF00Du || *virtual_word != 0xC0DEF00Du)
+                ok = 0;
+            *virtual_word = original;
+        }
+    }
     if (mapped) {
         if (!paging_unmap(virtual_address))
             ok = 0;
@@ -208,8 +260,8 @@ static void cmd_pagingtest(const char* args)
 int paging_commands_init(void)
 {
     static const struct shell_command commands[] = {
-        {"paginginfo", "muestra directorio y tablas (PG=0)", cmd_paginginfo},
-        {"pagingtest", "prueba mapeo sin activar paginacion", cmd_pagingtest},
+        {"paginginfo", "muestra directorio y estado de paginacion", cmd_paginginfo},
+        {"pagingtest", "prueba mapeo con paginacion activa", cmd_pagingtest},
     };
     for (uint32_t i = 0u; i < sizeof(commands) / sizeof(commands[0]); ++i) {
         if (shell_register_command(&commands[i]) != SHELL_REGISTER_OK)
