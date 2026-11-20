@@ -42,7 +42,11 @@ ifeq ($(BLOCKING_TEST),1)
 OBJECTS += $(BUILD)/blocking_checks.o
 endif
 
-.PHONY: all iso run run-nox clean exception-int3 exception-ud2 test-contexto test-scheduler test-bloqueo
+ifeq ($(SYNC_TEST),1)
+OBJECTS += $(BUILD)/semaphore_checks.o
+endif
+
+.PHONY: all iso run run-nox clean exception-int3 exception-ud2 test-contexto test-scheduler test-bloqueo test-sincronizacion
 
 all: $(ISO)
 
@@ -73,6 +77,9 @@ $(BUILD)/scheduler_memory.o: tests/scheduler_memory.cpp Makefile | $(BUILD)
 $(BUILD)/blocking_checks.o: tests/blocking_checks.cpp Makefile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 
+$(BUILD)/semaphore_checks.o: tests/semaphore_checks.cpp Makefile | $(BUILD)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
+
 $(KERNEL): $(OBJECTS) linker.ld | $(BUILD)
 	$(LD) $(LDFLAGS) -o $@ $(OBJECTS)
 	@echo "==> Kernel enlazado: $@"
@@ -96,6 +103,10 @@ test-scheduler:
 test-bloqueo:
 	$(MAKE) BUILD=$(BUILD)/bloqueo BLOCKING_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_BLOCKING" iso
 	$(PYTHON) tests/qemu_blocking.py "$(QEMU)" "$(BUILD)/bloqueo/miniOS.iso"
+
+test-sincronizacion:
+	$(MAKE) BUILD=$(BUILD)/sincronizacion SYNC_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_SYNC" iso
+	$(PYTHON) tests/qemu_sync_experiment.py "$(QEMU)" "$(BUILD)/sincronizacion/miniOS.iso" 128M --check-semaphore
 
 $(ISO): $(KERNEL) boot/grub/grub.cfg
 	@rm -rf $(ISODIR)

@@ -40,6 +40,21 @@ bool has_timed_waiters()
     return false;
 }
 
+// El llamador mantiene las IRQ deshabilitadas.
+bool make_ready(TaskInfo& info)
+{
+    tasks::TCB& task = *info.task;
+    if (!task.scheduled || task.state != tasks::TaskState::Blocked) return false;
+    task.state = tasks::TaskState::Ready;
+    if (!ready.push(task)) {
+        task.state = tasks::TaskState::Blocked;
+        return false;
+    }
+    info.timed_wait = false;
+    info.wake_tick = 0;
+    return true;
+}
+
 }  // namespace
 
 bool reset()
@@ -78,8 +93,16 @@ bool cancel_pending()
     bool released = true;
     while (ready.size() != 0) (void)ready.pop();
     for (size_t i = 0; i < record_count; ++i) {
-        tasks::TCB* task = records[i].task;
-        records[i].timed_wait = false;
+        TaskInfo& info = records[i];
+        // La cancelación abarca a todos los hilos del grupo, incluidos los de la cola.
+        if (info.wait_queue != nullptr) {
+            info.wait_queue->head_ = nullptr;
+            info.wait_queue->tail_ = nullptr;
+            info.wait_queue = nullptr;
+            info.next_waiter = nullptr;
+        }
+        tasks::TCB* task = info.task;
+        info.timed_wait = false;
         task->scheduled = false;
         task->state = tasks::TaskState::Finished;
         if (!tasks::release_stack(*task)) released = false;
@@ -95,28 +118,40 @@ const TaskInfo* task_at(size_t index)
     return index < record_count ? &records[index] : nullptr;
 }
 
-bool block_current()
+bool block_current(WaitQueue* queue)
 {
     IrqGuard guard;
-    if (!active || tasks::current() == nullptr) return false;
-    active_record->timed_wait = false;
-    active_record->wake_tick = 0;
+    const tasks::TCB* task = tasks::current();
+    if (!active || task == nullptr || !task->scheduled) return false;
+    TaskInfo& info = *active_record;
+    info.timed_wait = false;
+    info.wake_tick = 0;
+    if (queue != nullptr) {
+        info.wait_queue = queue;
+        info.next_waiter = nullptr;
+        if (queue->tail_ != nullptr) queue->tail_->next_waiter = &info;
+        else queue->head_ = &info;
+        queue->tail_ = &info;
+    }
     return tasks::block();
 }
 
 bool wake(tasks::TCB& task)
 {
     IrqGuard guard;
-    if (!task.scheduled || task.state != tasks::TaskState::Blocked) return false;
     TaskInfo* info = record_for(task);
-    if (info == nullptr) return false;
-    task.state = tasks::TaskState::Ready;
-    if (!ready.push(task)) {
-        task.state = tasks::TaskState::Blocked;
-        return false;
-    }
-    info->timed_wait = false;
-    info->wake_tick = 0;
+    return info != nullptr && info->wait_queue == nullptr && make_ready(*info);
+}
+
+bool wake_one(WaitQueue& queue)
+{
+    IrqGuard guard;
+    TaskInfo* info = queue.head_;
+    if (info == nullptr || !make_ready(*info)) return false;
+    queue.head_ = info->next_waiter;
+    if (queue.head_ == nullptr) queue.tail_ = nullptr;
+    info->wait_queue = nullptr;
+    info->next_waiter = nullptr;
     return true;
 }
 

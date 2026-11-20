@@ -27,6 +27,8 @@ void scheduler_memory_selftest(void);
 #elif defined(MINIOS_TEST_BLOCKING)
 void blocking_selftest(void);
 void blocking_timer_selftest(void);
+#elif defined(MINIOS_TEST_SYNC)
+void semaphore_selftest(void);
 #endif
 
 void kmain(uint32_t magic, uint32_t mbi)
@@ -116,6 +118,8 @@ void kmain(uint32_t magic, uint32_t mbi)
     scheduler_preemption_selftest();
 #elif defined(MINIOS_TEST_BLOCKING)
     blocking_timer_selftest();
+#elif defined(MINIOS_TEST_SYNC)
+    semaphore_selftest();
 #endif
     shell_run(mbi);
 }
