@@ -1,21 +1,21 @@
-"""Comprueba bloqueo, despertar y recuperación de frames en QEMU mediante PS/2."""
+"""Compara el contador con y sin semáforo en QEMU mediante PS/2."""
 
+import argparse
 import json
 import pathlib
 import re
 import socket
 import subprocess
-import sys
 import tempfile
 import time
 
 from qemu_scheduler import wait_for
 
 
-def main(qemu, iso, memory="128M"):
+def main(qemu, iso, memory="128M", check_semaphore=False):
     results = iso.parent / "test-results"
     results.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="minios-blocking-") as directory:
+    with tempfile.TemporaryDirectory(prefix="minios-sync-") as directory:
         folder = pathlib.Path(directory)
         serial = folder / "serial.log"
         endpoint = folder / "qmp"
@@ -48,7 +48,8 @@ def main(qemu, iso, memory="128M"):
                         wait_for(lambda: serial.read_bytes().endswith(prompt))
                         boot = serial.read_bytes()
                         assert b"FAIL" not in boot, boot
-                        assert b"FAIL" not in boot, boot
+                        if check_semaphore:
+                            assert b"PASS semaforo: permisos, FIFO y cancelacion\n" in boot, boot
 
                         def command(text):
                             start = serial.stat().st_size
@@ -70,6 +71,7 @@ def main(qemu, iso, memory="128M"):
                         initial_frames = frame_counts()
                         assert "  racetest - " in command("help")
                         assert "Uso: racetest" in command("racetest extra")
+                        assert "Uso: racetest" in command("racetest protected extra")
                         assert frame_counts() == initial_frames
                         assert "OK" in command("touch nota")
                         assert "OK" in command("write nota contenido")
@@ -79,13 +81,23 @@ def main(qemu, iso, memory="128M"):
                             assert "PASS racetest: actualizacion perdida reproducida" in response, response
                             assert "Esperado sin perdida: 20\nObtenido: 10\nActualizaciones perdidas: 10" in response, response
                             assert "sin mutex ni semaforo" in response
-                            assert "pendiente de integrar" in response
+                            assert "racetest protected" in response
                             assert frame_counts() == initial_frames, "Fuga de pilas en racetest"
                             assert "\ncontenido\nminiOS> " in command("cat nota")
                             tasks = command("tasks")
                             assert len(re.findall(r"^7 [12] Finished 21 0 0$", tasks, re.MULTILINE)) == 2, tasks
+
+                            response = command("racetest protected")
+                            assert "PASS racetest protected: contador protegido" in response, response
+                            assert "Esperado sin perdida: 20\nObtenido: 20\nActualizaciones perdidas: 0" in response, response
+                            blocked = re.search(r"^Bloqueos observados: ([1-9]\d*)$", response, re.MULTILINE)
+                            assert blocked, response
+                            tasks = command("tasks")
+                            assert len(re.findall(r"^7 [12] Finished \d+ \d+ 0$", tasks, re.MULTILINE)) == 2, tasks
+                            assert frame_counts() == initial_frames, "Fuga de pilas con semáforo"
+                            assert "\ncontenido\nminiOS> " in command("cat nota")
                         assert "PASS scheduler" in command("schedtest")
-                        assert "PASS racetest" in command("racetest")
+                        assert "PASS racetest protected" in command("racetest protected")
                         assert "PASS blocktest" in command("blocktest")
                         assert "PASS racetest" in command("racetest")
                         assert frame_counts() == initial_frames
@@ -106,8 +118,14 @@ def main(qemu, iso, memory="128M"):
                     guest.kill()
                     guest.communicate()
                 (results / f"race-{memory}-serial.log").write_bytes(serial.read_bytes())
-        print("PASS racetest: perdida reproducible, repeticiones, frames, RAMFS, IF y paginacion")
+        print("PASS racetest: 10 sin protección, 20 con semáforo y memoria recuperada")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], pathlib.Path(sys.argv[2]).resolve(), sys.argv[3] if len(sys.argv) > 3 else "128M")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("qemu")
+    parser.add_argument("iso", type=pathlib.Path)
+    parser.add_argument("memory", nargs="?", default="128M")
+    parser.add_argument("--check-semaphore", action="store_true")
+    args = parser.parse_args()
+    main(args.qemu, args.iso.resolve(), args.memory, args.check_semaphore)
