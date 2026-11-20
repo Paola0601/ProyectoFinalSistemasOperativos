@@ -14,6 +14,7 @@
 #include "irq.h"
 #include "pit.h"
 #include "scheduler.h"
+#include "sync_experiment.h"
 
 #define MULTIBOOT2_BOOTLOADER_MAGIC 0x36D76289u
 
@@ -103,6 +104,10 @@ void kmain(uint32_t magic, uint32_t mbi)
     }
     if (scheduler_commands_init() != SHELL_REGISTER_OK) {
         console_line("ERROR: no se pudieron registrar los comandos de tareas.");
+        for (;;) { __asm__ volatile ("hlt"); }
+    }
+    if (sync_experiment_commands_init() != SHELL_REGISTER_OK) {
+        console_line("ERROR: no se pudo registrar racetest.");
         for (;;) { __asm__ volatile ("hlt"); }
     }
     irq_init();
