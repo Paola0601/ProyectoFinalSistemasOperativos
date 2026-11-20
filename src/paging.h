@@ -12,9 +12,12 @@
 extern "C" {
 #endif
 
-/* Prepara un directorio y mapeo identidad de 4 MiB; NO habilita CR0.PG. */
+/* Prepara el directorio y mapeo identidad del primer GiB; no activa PG. */
 int paging_prepare(void);
-/* Funciones utilizables mientras la paginacion permanece desactivada. */
+/* Habilitar PG solo despues de construir el mapa identidad. */
+int paging_enable(void);
+int paging_is_enabled(void);
+/* Estructuras accesibles por identidad con PG=0 y PG=1. */
 int paging_map(uint32_t virtual_address, uint32_t physical_address, uint32_t flags);
 int paging_unmap(uint32_t virtual_address);
 int paging_lookup(uint32_t virtual_address, uint32_t* physical_address, uint32_t* flags);
