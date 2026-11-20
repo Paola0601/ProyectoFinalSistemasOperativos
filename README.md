@@ -67,9 +67,10 @@ el reposo por ticks conservando el contexto. La salida esperada es
 En Linux, `make test-bloqueo` ejecuta las comprobaciones automáticas en QEMU.
 La interfaz, los estados y las pruebas están explicados en `docs/BLOQUEO.md`.
 
-## Experimento de contador compartido
+## Sincronización de hilos
 
-La orden racetest reproduce una actualizacion perdida entre dos hilos reales
-mediante cesiones cooperativas controladas: esperado 20, obtenido 10. No
-implementa mutex/semaforo; la comparacion protegida queda pendiente. Ver
-docs/EXPERIMENTOS-SYNC.md para ejecutar, explicar y probar el experimento.
+En la consola de MiniOS, `racetest` reproduce una actualización perdida entre
+dos hilos y obtiene 10 de los 20 incrementos esperados. `racetest protected`
+repite el experimento con un semáforo de un permiso, obtiene 20 y muestra los
+bloqueos observados. En Linux, `make test-sincronizacion` prueba ambos casos
+en QEMU. La interfaz y las instrucciones están en `docs/EXPERIMENTOS-SYNC.md`.
