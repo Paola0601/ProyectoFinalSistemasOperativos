@@ -8,6 +8,8 @@
 
 namespace scheduler {
 
+class WaitQueue;
+
 struct TaskInfo {
     tasks::TCB* task;
     uint32_t dispatches;
@@ -15,6 +17,27 @@ struct TaskInfo {
     uint32_t preemptions;
     bool timed_wait;
     uint32_t wake_tick;
+    WaitQueue* wait_queue = nullptr;
+    TaskInfo* next_waiter = nullptr;
+};
+
+// Cola FIFO de hilos bloqueados sobre un recurso. Su vida debe cubrir la espera.
+class WaitQueue {
+public:
+    constexpr WaitQueue() = default;
+    WaitQueue(const WaitQueue&) = delete;
+    WaitQueue& operator=(const WaitQueue&) = delete;
+
+    // Consultar con IRQ deshabilitadas si se combina con otra operación.
+    bool empty() const { return head_ == nullptr; }
+
+private:
+    friend bool block_current(WaitQueue* queue);
+    friend bool wake_one(WaitQueue& queue);
+    friend bool cancel_pending();
+
+    TaskInfo* head_ = nullptr;
+    TaskInfo* tail_ = nullptr;
 };
 
 // Las tareas registradas deben seguir existiendo hasta el siguiente reset.
@@ -30,9 +53,10 @@ const TaskInfo* task_at(size_t index);
 // Devuelve false si solo quedan bloqueadas sin plazo; pueden despertarse y reanudarse.
 bool run(uint32_t quantum_ticks = 3);
 
-// Bloqueo atómico del hilo actual y despertar de un hilo registrado.
-bool block_current();
+// Si se indica una cola, el hilo solo se despierta a través de esa cola.
+bool block_current(WaitQueue* queue = nullptr);
 bool wake(tasks::TCB& task);
+bool wake_one(WaitQueue& queue);
 
 // Reposo por IRQ0. Acepta hasta 0x7FFFFFFF ticks; cero equivale a ceder el turno.
 bool sleep_ticks(uint32_t ticks);
