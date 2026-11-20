@@ -66,3 +66,10 @@ el reposo por ticks conservando el contexto. La salida esperada es
 `Secuencia: WSRT` y `PASS blocktest`. Las pilas se devuelven al terminar.
 En Linux, `make test-bloqueo` ejecuta las comprobaciones automáticas en QEMU.
 La interfaz, los estados y las pruebas están explicados en `docs/BLOQUEO.md`.
+
+## Experimento de contador compartido
+
+La orden racetest reproduce una actualizacion perdida entre dos hilos reales
+mediante cesiones cooperativas controladas: esperado 20, obtenido 10. No
+implementa mutex/semaforo; la comparacion protegida queda pendiente. Ver
+docs/EXPERIMENTOS-SYNC.md para ejecutar, explicar y probar el experimento.
