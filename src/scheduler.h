@@ -30,14 +30,18 @@ public:
 
     // Consultar con IRQ deshabilitadas si se combina con otra operación.
     bool empty() const { return head_ == nullptr; }
+    tasks::TCB* front() const { return head_ != nullptr ? head_->task : nullptr; }
+    const synchronization::Mutex* mutex() const { return mutex_; }
 
 private:
+    friend class synchronization::Mutex;
     friend bool block_current(WaitQueue* queue);
     friend bool wake_one(WaitQueue& queue);
     friend bool cancel_pending();
 
     TaskInfo* head_ = nullptr;
     TaskInfo* tail_ = nullptr;
+    const synchronization::Mutex* mutex_ = nullptr;
 };
 
 // Las tareas registradas deben seguir existiendo hasta el siguiente reset.

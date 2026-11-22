@@ -3,6 +3,8 @@
 
 #include "types.h"
 
+namespace synchronization { class Mutex; }
+
 namespace tasks {
 
 struct PCB {
@@ -35,6 +37,10 @@ struct TCB {
     uint32_t stack_frame = 0;
     bool scheduled = false;
     alignas(16) uint32_t stack[stack_words]{};
+
+private:
+    friend class synchronization::Mutex;
+    synchronization::Mutex* owned_mutexes_ = nullptr;
 };
 
 // El proceso y el TCB deben vivir hasta que el hilo termine.
