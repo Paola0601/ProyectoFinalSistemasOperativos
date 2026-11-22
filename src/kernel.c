@@ -29,6 +29,8 @@ void blocking_selftest(void);
 void blocking_timer_selftest(void);
 #elif defined(MINIOS_TEST_SYNC)
 void semaphore_selftest(void);
+#elif defined(MINIOS_TEST_DEADLOCK)
+void deadlock_selftest(void);
 #endif
 
 void kmain(uint32_t magic, uint32_t mbi)
@@ -120,6 +122,8 @@ void kmain(uint32_t magic, uint32_t mbi)
     blocking_timer_selftest();
 #elif defined(MINIOS_TEST_SYNC)
     semaphore_selftest();
+#elif defined(MINIOS_TEST_DEADLOCK)
+    deadlock_selftest();
 #endif
     shell_run(mbi);
 }

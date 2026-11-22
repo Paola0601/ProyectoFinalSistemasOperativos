@@ -46,7 +46,11 @@ ifeq ($(SYNC_TEST),1)
 OBJECTS += $(BUILD)/semaphore_checks.o
 endif
 
-.PHONY: all iso run run-nox clean exception-int3 exception-ud2 test-contexto test-scheduler test-bloqueo test-sincronizacion
+ifeq ($(DEADLOCK_TEST),1)
+OBJECTS += $(BUILD)/deadlock_checks.o
+endif
+
+.PHONY: all iso run run-nox clean exception-int3 exception-ud2 test-contexto test-scheduler test-bloqueo test-sincronizacion test-deadlocks
 
 all: $(ISO)
 
@@ -80,6 +84,9 @@ $(BUILD)/blocking_checks.o: tests/blocking_checks.cpp Makefile | $(BUILD)
 $(BUILD)/semaphore_checks.o: tests/semaphore_checks.cpp Makefile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 
+$(BUILD)/deadlock_checks.o: tests/deadlock_checks.cpp Makefile | $(BUILD)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
+
 $(KERNEL): $(OBJECTS) linker.ld | $(BUILD)
 	$(LD) $(LDFLAGS) -o $@ $(OBJECTS)
 	@echo "==> Kernel enlazado: $@"
@@ -107,6 +114,10 @@ test-bloqueo:
 test-sincronizacion:
 	$(MAKE) BUILD=$(BUILD)/sincronizacion SYNC_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_SYNC" iso
 	$(PYTHON) tests/qemu_sync_experiment.py "$(QEMU)" "$(BUILD)/sincronizacion/miniOS.iso" 128M --check-semaphore
+
+test-deadlocks:
+	$(MAKE) BUILD=$(BUILD)/deadlocks DEADLOCK_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_DEADLOCK" iso
+	$(PYTHON) tests/qemu_deadlocks.py "$(QEMU)" "$(BUILD)/deadlocks/miniOS.iso"
 
 $(ISO): $(KERNEL) boot/grub/grub.cfg
 	@rm -rf $(ISODIR)
