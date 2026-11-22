@@ -74,3 +74,9 @@ dos hilos y obtiene 10 de los 20 incrementos esperados. `racetest protected`
 repite el experimento con un semáforo de un permiso, obtiene 20 y muestra los
 bloqueos observados. En Linux, `make test-sincronizacion` prueba ambos casos
 en QEMU. La interfaz y las instrucciones están en `docs/EXPERIMENTOS-SYNC.md`.
+
+## Detección de deadlocks
+
+`make test-deadlocks` verifica en QEMU que el kernel distinga una espera normal
+de un ciclo entre hilos que poseen y esperan mutexes. La interfaz para integrar
+el ejemplo con la consola está en `docs/DEADLOCKS.md`.
