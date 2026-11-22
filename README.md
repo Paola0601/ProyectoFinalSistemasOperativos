@@ -80,3 +80,10 @@ en QEMU. La interfaz y las instrucciones están en `docs/EXPERIMENTOS-SYNC.md`.
 `make test-deadlocks` verifica en QEMU que el kernel distinga una espera normal
 de un ciclo entre hilos que poseen y esperan mutexes. La interfaz para integrar
 el ejemplo con la consola está en `docs/DEADLOCKS.md`.
+
+## Caso reproducible de deadlock en consola
+
+deadlocktest reproduce dos hilos bloqueados por mutexes tomados en orden
+inverso y muestra el reporte real del detector de Leon. Cancela su grupo para
+recuperar propietarios y pilas. deadlocktest safe usa el mismo orden y
+comprueba ausencia de ciclo. Ver docs/DEMO-DEADLOCKS.md.
