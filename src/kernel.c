@@ -15,6 +15,7 @@
 #include "pit.h"
 #include "scheduler.h"
 #include "sync_experiment.h"
+#include "deadlock_demo.h"
 
 #define MULTIBOOT2_BOOTLOADER_MAGIC 0x36D76289u
 
@@ -112,6 +113,10 @@ void kmain(uint32_t magic, uint32_t mbi)
     }
     if (sync_experiment_commands_init() != SHELL_REGISTER_OK) {
         console_line("ERROR: no se pudo registrar racetest.");
+        for (;;) { __asm__ volatile ("hlt"); }
+    }
+    if (deadlock_demo_commands_init() != SHELL_REGISTER_OK) {
+        console_line("ERROR: no se pudo registrar deadlocktest.");
         for (;;) { __asm__ volatile ("hlt"); }
     }
     irq_init();
