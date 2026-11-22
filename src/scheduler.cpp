@@ -1,4 +1,5 @@
 #include "scheduler.h"
+#include "mutex.h"
 
 extern "C" {
 #include "irq.h"
@@ -103,6 +104,7 @@ bool cancel_pending()
         }
         tasks::TCB* task = info.task;
         info.timed_wait = false;
+        synchronization::Mutex::discard_owned_by(*task);
         task->scheduled = false;
         task->state = tasks::TaskState::Finished;
         if (!tasks::release_stack(*task)) released = false;
@@ -213,9 +215,10 @@ bool run(uint32_t quantum_ticks)
                 break;
             }
             if (task->state == tasks::TaskState::Finished) {
+                const bool released_mutexes = synchronization::Mutex::release_owned_by(*task);
                 task->scheduled = false;
                 --pending_count;
-                if (!tasks::release_stack(*task)) {
+                if (!tasks::release_stack(*task) || !released_mutexes) {
                     success = false;
                     break;
                 }
