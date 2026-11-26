@@ -54,7 +54,7 @@ ifeq ($(PROCESS_TEST),1)
 OBJECTS += $(BUILD)/process_checks.o
 endif
 
-.PHONY: all iso run run-nox clean exception-int3 exception-ud2 test-contexto test-scheduler test-bloqueo test-sincronizacion test-deadlocks test-procesos
+.PHONY: all iso run run-nox clean exception-int3 exception-ud2 test-contexto test-scheduler test-bloqueo test-sincronizacion test-deadlocks test-procesos test-editor
 
 all: $(ISO)
 
@@ -125,6 +125,9 @@ test-sincronizacion:
 test-deadlocks:
 	$(MAKE) BUILD=$(BUILD)/deadlocks DEADLOCK_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_DEADLOCK" iso
 	$(PYTHON) tests/qemu_deadlocks.py "$(QEMU)" "$(BUILD)/deadlocks/miniOS.iso"
+
+test-editor: $(ISO)
+	$(PYTHON) tests/qemu_editor.py "$(QEMU)" "$(ISO)"
 
 test-procesos:
 	$(MAKE) BUILD=$(BUILD)/procesos PROCESS_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_PROCESSES" iso
