@@ -9,6 +9,7 @@
 #define KBD_STATUS  0x64
 
 static int shift_pressed;
+static int caps_lock, caps_key_down;
 
 static const char keymap[128] = {
     [0x02]='1', [0x03]='2', [0x04]='3', [0x05]='4', [0x06]='5', [0x07]='6',
@@ -79,7 +80,11 @@ void keyboard_on_irq(void)
     if (!(status & 1)) return;
     if (status & 0x20) { mouse_on_irq(); return; }
     uint8_t sc = inb(KBD_DATA);
-    if (status & 0xE0) return; /* AUX, timeout o paridad. */
+    if (status & 0xC0) {
+        extended = 0;
+        pause_bytes = 0;
+        return;
+    }
     if (pause_bytes) { --pause_bytes; return; }
     if (sc == 0xE1) { pause_bytes = 5; return; }
     if (sc == 0xE0) { extended = 1; return; }
@@ -111,8 +116,17 @@ void keyboard_on_irq(void)
         else shift_pressed |= bit;
         return;
     }
+    if (make == 0x3A) {
+        int pressed = !(sc & 0x80);
+        if (pressed && !caps_key_down) caps_lock ^= 1;
+        caps_key_down = pressed;
+        return;
+    }
     if (sc & 0x80) return;
-    char c = shift_pressed ? keymap_shift[sc] : keymap[sc];
+    char c = keymap[sc];
+    int shifted = shift_pressed != 0;
+    if (c >= 'a' && c <= 'z') shifted ^= caps_lock;
+    if (shifted) c = keymap_shift[sc];
     if (!c) return;
     enqueue((unsigned char)c);
 }

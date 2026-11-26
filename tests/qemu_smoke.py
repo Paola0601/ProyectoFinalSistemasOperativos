@@ -23,11 +23,14 @@ with tempfile.TemporaryDirectory(prefix='minios-review-') as tmp:
                 if 'return' in response: return response['return']
                 if 'error' in response: raise RuntimeError(response)
         qmp('qmp_capabilities')
+        def tap(key):
+            assert not qmp('human-monitor-command', {'command-line': 'sendkey ' + key + ' 10'}).strip()
+            time.sleep(.025)
+
         def keys(text):
             mapping={' ':'spc','\n':'ret','\b':'backspace','\t':'tab'}
             for c in text:
-                qmp('human-monitor-command', {'command-line':'sendkey '+mapping.get(c,c)+' 10'})
-                time.sleep(.025)
+                tap(mapping.get(c,c))
         wait_for(lambda: serial.exists() and serial.read_bytes().endswith(b'miniOS> '))
         results = ['PASS boot: miniOS and prompt']
         cases=[('help\n','Comandos disponibles:'), ('info\n','Entrada        : teclado PS/2, IRQ1'), ('echo hola mundo\n','hola mundo'), ('xyz\n','Comando no reconocido: xyz'), ('\n','miniOS> '), ('   echo   hola\n','hola'), ('echo\n','miniOS> '), ('echo holx\ba\n','hola'), ('clear\n','\x1b[2J\x1b[H'), ('echo '+'a'*122+'z\n','ERROR: orden demasiado larga'), ('echo fin\n','fin'), ('echo\thola\n','hola')]
@@ -44,6 +47,15 @@ with tempfile.TemporaryDirectory(prefix='minios-review-') as tmp:
             if text.startswith('echo '+'a'*122):
                 assert 'Z' not in response
             results.append('PASS '+repr(text[:45])+(' [overlong command rejected]' if len(text.rstrip("\n"))>127 else ''))
+        before = serial.stat().st_size
+        keys('echo ')
+        for key in ('shift-a', 'b', 'caps_lock', 'c', 'shift-d', '1', 'shift-1',
+                    'caps_lock', 'e', 'ret'):
+            tap(key)
+        wait_for(lambda: serial.stat().st_size > before and serial.read_bytes().endswith(b'miniOS> '))
+        response = serial.read_bytes()[before:]
+        assert b'\nAbCd1!e\nminiOS> ' in response, response
+        results.append('PASS keyboard: Shift, Caps Lock, letras y simbolos')
         qmp('human-monitor-command', {'command-line':'info registers'})
         registers=qmp('human-monitor-command', {'command-line':'info registers'})
         (out/'qemu-registers.txt').write_text(registers)
