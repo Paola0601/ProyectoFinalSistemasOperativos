@@ -7,8 +7,20 @@ namespace synchronization { class Mutex; }
 
 namespace tasks {
 
+enum class ProcessState : uint8_t { New, Ready, Running, Blocked, Exited, Killed };
+
 struct PCB {
     uint32_t pid;
+    uint32_t parent_pid = 0;
+    const char* name = "kernel";
+    ProcessState state = ProcessState::New;
+    uint32_t thread_count = 0;
+    uint32_t data_frame = 0;
+    uint32_t messages = 0;
+    int32_t exit_code = 0;
+    uint32_t created_tick = 0;
+    uint32_t finished_tick = 0;
+    bool managed = false;
 };
 
 enum class TaskState : uint8_t {
