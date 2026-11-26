@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory(prefix='minios-review-') as tmp:
                 time.sleep(.025)
         time.sleep(2)
         assert 'miniOS> ' in serial.read_text()
-        results = ['PASS boot: miniOS v0.2 and prompt']
+        results = ['PASS boot: miniOS and prompt']
         cases=[('help\n','Comandos disponibles:'), ('info\n','Entrada        : teclado PS/2, IRQ1'), ('echo hola mundo\n','hola mundo'), ('xyz\n','Comando no reconocido: xyz'), ('\n','miniOS> '), ('   echo   hola\n','hola'), ('echo\n','miniOS> '), ('echo holx\ba\n','hola'), ('clear\n','\x1b[2J\x1b[H'), ('echo '+'a'*122+'z\n','ERROR: orden demasiado larga'), ('echo fin\n','fin'), ('echo\thola\n','hola')]
         for text, expected in cases:
             before=len(serial.read_bytes()); keys(text); time.sleep(.08)

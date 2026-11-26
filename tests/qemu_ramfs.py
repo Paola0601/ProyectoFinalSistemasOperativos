@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory(prefix='minios-review-') as tmp:
                 time.sleep(.025)
         time.sleep(2)
         assert 'miniOS> ' in serial.read_text()
-        results = ['PASS boot: miniOS v0.2 and prompt']
+        results = ['PASS boot: miniOS and prompt']
         cases=[('help\n', 'touch -'), ('ls\n', 'RAMFS vacio'), ('touch nota\n', 'OK'), ('touch nota\n', 'ERROR: el archivo ya existe'), ('write nota hola equipo\n', 'OK'), ('cat nota\n', '\nhola equipo\nminiOS> '), ('ls\n', 'nota  11 bytes'), ('write nota\n', 'OK'), ('cat nota\n', '\n\nminiOS> '), ('touch a/b\n', 'ERROR: nombre o argumentos invalidos'), ('rm nota\n', 'OK'), ('cat nota\n', 'ERROR: archivo no encontrado'), ('touch f0\n', 'OK'), ('touch f1\n', 'OK'), ('touch f2\n', 'OK'), ('touch f3\n', 'OK'), ('touch f4\n', 'OK'), ('touch f5\n', 'OK'), ('touch f6\n', 'OK'), ('touch f7\n', 'OK'), ('touch f8\n', 'OK'), ('touch f9\n', 'OK'), ('touch f10\n', 'OK'), ('touch f11\n', 'OK'), ('touch f12\n', 'OK'), ('touch f13\n', 'OK'), ('touch f14\n', 'OK'), ('touch f15\n', 'OK'), ('touch extra\n', 'ERROR: RAMFS lleno'), ('rm f0\n', 'OK'), ('touch extra\n', 'OK'), ('cat extra\n', '\n\nminiOS> ')]
         cases += [
             ('append extra hola\n', 'OK'),
