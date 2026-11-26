@@ -9,11 +9,14 @@ En Ubuntu o WSL 2, desde la copia de trabajo del escritorio:
 
 La ISO se construye en build/miniOS.iso. Arranca GRUB/Multiboot2 y
 muestra la shell en el framebuffer. Escribe **desktop** y pulsa Enter.
-Haz clic en la pantalla de QEMU para capturar el ratón. Ctrl+Alt+G
-libera la captura. Esc o el botón TERMINAL recuperan la shell.
+En el escritorio, el puntero de la ventana de QEMU señala el punto exacto
+del clic. Si el emulador solo ofrece PS/2 relativo, haz clic dentro de la
+ventana para capturar el ratón y usa Ctrl+Alt+G para liberarlo.
+Esc o el botón TERMINAL recuperan la shell.
 
 1. Abre FILE.TXT. Escribe al final del archivo. Enter añade una línea y
-   Retroceso borra el último carácter. Ctrl+S guarda en RAMFS.
+   Retroceso borra el último carácter. Shift y Bloq Mayús cambian las letras.
+   Ctrl+S guarda en RAMFS.
 2. Cierra la ventana con X y vuelve a abrir el archivo para ver el cambio.
    WTEXT abre el mismo editor con FILE.TXT. FILE2.TXT abre otro archivo.
    El límite de cada archivo es 256 bytes y se pierde al reiniciar.
@@ -66,7 +69,8 @@ del repositorio. Validación en QEMU x86 TCG, 128 MiB.
 - src/vga.c conserva las celdas de la shell y las dibuja en RGB en esa ISO.
   src/desktop_draw.c contiene las primitivas recortadas y la fuente propia.
 - src/desktop.c compone un fondo original, iconos, barra, ventanas y cursor.
-  src/desktop_mouse.c recibe los eventos PS/2. La presentación se refresca
+  src/desktop_mouse.c usa src/vmmouse.c para recibir coordenadas absolutas
+  en QEMU y conserva PS/2 como respaldo. La presentación se refresca
   cada cuatro ticks del PIT. Cada aplicación tiene estado y superficie
   independientes y solo la ventana con foco recibe las teclas.
 - El editor y los juegos son aplicaciones internas, ejecutadas por turnos
