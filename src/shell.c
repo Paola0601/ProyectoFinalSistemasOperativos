@@ -6,9 +6,9 @@
 #include "memory_map.h"
 #include "keyboard.h"
 #include "string.h"
-#ifdef MINIOS_GUI
 #include "desktop.h"
-#endif
+#include "framebuffer.h"
+#include "mouse.h"
 
 #define SHELL_MAX_LINE 128
 
@@ -46,7 +46,9 @@ static void cmd_info(const char* arg)
     console_line("miniOS v" MINIOS_VERSION);
     console_line("Arquitectura   : x86 (i386), 32 bits, modo protegido");
     console_line("Modo CPU       : kernel (anillo 0)");
-    console_line("Video          : VGA modo texto 80x25 (0xB8000)");
+    console_line(fb_ready() ? "Video          : framebuffer RGB de Multiboot2" :
+                              "Video          : VGA modo texto 80x25 (0xB8000)");
+    if (mouse_available()) console_line("Raton          : PS/2, IRQ12");
     console_line("Entrada        : teclado PS/2, IRQ1 (cola de entrada)");
     console_line("Salida auxiliar: puerto serie COM1 (0x3F8)");
     console_line("Bootloader     : GRUB (Multiboot2)");
@@ -141,9 +143,7 @@ void shell_run(uint32_t mbi)
 {
     boot_mbi = mbi;
     static const struct shell_command builtins[] = {
-#ifdef MINIOS_GUI
         {"desktop", "abre el escritorio grafico (Esc regresa)", desktop_command},
-#endif
         {"help", "muestra esta ayuda", cmd_help},
         {"clear", "limpia la pantalla", cmd_clear},
         {"echo", "imprime el texto indicado (ej: echo hola mundo)", cmd_echo},

@@ -24,9 +24,7 @@ enum vga_color {
     VGA_WHITE
 };
 
-#ifdef MINIOS_GUI
 void vga_redraw(void);
-#endif
 void vga_init(void);
 void vga_clear(void);
 void vga_putc(char c);

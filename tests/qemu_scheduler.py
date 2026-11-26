@@ -77,7 +77,10 @@ def main(qemu, iso, memory="128M"):
 
                         initial_frames = frame_counts()
                         assert initial_frames[0] == initial_frames[1] + initial_frames[2], initial_frames
-                        assert initial_frames[2] == 257, "Paginacion debe reservar 257 frames al iniciar" 
+                        paging = command("paginginfo")
+                        tables = re.search(r"Tablas activas: (0x[0-9A-F]+)", paging)
+                        assert tables, paging
+                        assert initial_frames[2] == int(tables[1], 16) + 1, initial_frames
                         assert "Sin tareas registradas" in command("tasks")
                         help_output = command("help")
                         assert "  tasks - " in help_output and "  schedtest - " in help_output

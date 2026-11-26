@@ -2,7 +2,7 @@
 #define MINIOS_MOUSE_H
 #include "types.h"
 struct mouse_state {
-    int x, y, click_x, click_y;
+    int x, y, click_x, click_y, release_x, release_y;
     unsigned buttons, left_presses;
 };
 /* Inicializar con IF=0, despues del teclado. */

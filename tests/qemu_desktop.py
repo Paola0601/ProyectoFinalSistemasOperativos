@@ -76,6 +76,14 @@ class DesktopVM:
         path.unlink()
         return content
 
+    def read_vga_text(self):
+        path = self.output / "vga-text.bin"
+        command = f'pmemsave 0xb8000 4000 "{path}"'
+        assert self.qmp("human-monitor-command", **{"command-line": command}).strip() == ""
+        contents = path.read_bytes()[::2]
+        path.unlink()
+        return contents
+
     def wait_serial(self, expected):
         wait_for(lambda: expected in self.serial.read_bytes())
 
@@ -179,12 +187,28 @@ def assert_demo(vm):
     assert b"EXCEPTION" not in vm.serial.read_bytes()
 
 
-def main(qemu, iso):
+def assert_recovery(vm):
+    wait_for(lambda: b"Consola VGA" in vm.read_vga_text())
+    vm.key("down")
+    vm.key("ret")
+    vm.wait_serial(b"miniOS> ")
+    vm.type("info\n")
+    vm.wait_serial(b"VGA modo texto 80x25")
+    assert b"miniOS>" in vm.read_vga_text()
+    vm.type("desktop\n")
+    vm.wait_serial(b"Modo texto activo.")
+    vm.type("echo recuperado\n")
+    vm.wait_serial(b"\nrecuperado\n")
+    assert b"recuperado" in vm.read_vga_text()
+    assert b"[desktop] activo" not in vm.serial.read_bytes()
+
+
+def run_guest(qemu, iso, case, log_name):
     output = iso.parent / "test-results"
     output.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="minios-desktop-") as folder:
         endpoint = pathlib.Path(folder) / "qmp"
-        serial = output / "desktop-serial.log"
+        serial = output / log_name
         serial.write_bytes(b"")
         args = [qemu, "-accel", "tcg", "-cdrom", str(iso), "-m", "128M",
                 "-vga", "std", "-display", "none", "-serial", f"file:{serial}",
@@ -198,7 +222,7 @@ def main(qemu, iso):
                 with connection.makefile("rwb", buffering=0) as wire:
                     vm = DesktopVM(wire, serial, output)
                     try:
-                        assert_demo(vm)
+                        case(vm)
                     except Exception:
                         with contextlib.suppress(Exception):
                             vm.qmp("screendump", filename=str(output / "fallo.ppm"))
@@ -213,7 +237,13 @@ def main(qemu, iso):
             if guest.poll() is None:
                 guest.terminate()
             guest.communicate(timeout=5)
+
+
+def main(qemu, iso):
+    run_guest(qemu, iso, assert_demo, "desktop-serial.log")
     print("PASS escritorio: arranque, grafica, raton, foco, apps, RAMFS y retorno a consola")
+    run_guest(qemu, iso, assert_recovery, "recovery-serial.log")
+    print("PASS recuperacion: misma ISO, VGA de texto y shell operativa")
 
 
 if __name__ == "__main__":

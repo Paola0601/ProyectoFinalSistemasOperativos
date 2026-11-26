@@ -1,4 +1,3 @@
-#ifdef MINIOS_GUI
 #include "desktop.h"
 #include "desktop_apps.h"
 #include "console.h"
@@ -237,7 +236,7 @@ static void seed_files(void)
 void desktop_command(const char *args)
 {
     if (*args) { console_line("Uso: desktop"); return; }
-    if (!fb_ready()) { console_line("Framebuffer no disponible. Desde WSL usa make run-gui."); return; }
+    if (!fb_ready()) { console_line("Modo texto activo. Reinicia y elige miniOS en GRUB para abrir el escritorio."); return; }
     seed_files();
     memset(windows, 0, sizeof(windows));
     count = 0;
@@ -258,13 +257,17 @@ void desktop_command(const char *args)
         mouse = mouse_sample();
         if (mouse.left_presses != seen_click) {
             seen_click = mouse.left_presses;
+            moving = -1;
             if (!click(mouse.click_x, mouse.click_y)) break;
         }
-        if (!(mouse.buttons & 1)) moving = -1;
         if (moving >= 0) {
             struct window *w = &windows[moving];
-            w->x = clamp(mouse.x - grab_x, 12, 628 - WIN_W);
-            w->y = clamp(mouse.y - grab_y, 12, TASKBAR - WIN_H);
+            int held = mouse.buttons & 1;
+            int x = held ? mouse.x : mouse.release_x;
+            int y = held ? mouse.y : mouse.release_y;
+            w->x = clamp(x - grab_x, 12, 628 - WIN_W);
+            w->y = clamp(y - grab_y, 12, TASKBAR - WIN_H);
+            if (!held) moving = -1;
         }
         int key;
         unsigned keys = 0;
@@ -282,4 +285,3 @@ back:
     vga_redraw();
     console_line("[desktop] de vuelta en la consola.");
 }
-#endif

@@ -22,7 +22,6 @@ void pic_enable_input_timer(void)
     outb(0x21, 0xFC);
 }
 
-#ifdef MINIOS_GUI
 void pic_enable_mouse(void)
 {
     /* IRQ2 enlaza el PIC secundario; IRQ12 recibe el raton. */
@@ -30,7 +29,6 @@ void pic_enable_mouse(void)
     outb(0xA1, inb(0xA1) & ~0x10);
 }
 
-#endif
 
 int pic_is_spurious(uint32_t irq)
 {

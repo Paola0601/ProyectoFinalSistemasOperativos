@@ -13,7 +13,8 @@ grub-file --is-x86-multiboot2 build/kernel.elf
 make run
 ```
 
-Si la ventana grafica no funciona en WSL:
+Si la ventana gráfica no funciona en WSL, abre la misma ISO con curses y elige
+**Consola VGA (recuperacion)** en GRUB antes de que termine la cuenta regresiva:
 
 ```sh
 qemu-system-i386 -accel tcg -cdrom build/miniOS.iso -m 128M -display curses -no-reboot
@@ -102,9 +103,9 @@ de la revision del PR y la demostracion del equipo.
 
 ## Escritorio en QEMU
 
-Desde Ubuntu o WSL 2, ejecuta **make run-gui** y escribe **desktop** en la
-shell del miniOS. Con el raton puedes abrir iconos, elegir ventanas, arrastrar
+Desde Ubuntu o WSL 2, ejecuta **make run** y escribe **desktop** en la
+shell del miniOS. La consola y el escritorio se incluyen en **build/miniOS.iso**. Con el raton puedes abrir iconos, elegir ventanas, arrastrar
 sus barras y cerrarlas. **Esc** o el boton **TERMINAL** vuelven a la shell.
 **make test-gui** comprueba el escritorio y guarda capturas reales en
-build/gui/test-results/. La ISO VGA de texto se abre con **make run**.
+build/test-results/. El menú de GRUB incluye una opción de recuperación VGA.
 Consulta [la guia de demostracion y el diagnostico](docs/ESCRITORIO.md).

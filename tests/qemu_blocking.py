@@ -69,7 +69,10 @@ def main(qemu, iso, memory="128M"):
                             return tuple(int(value, 16) for value in match.groups())
 
                         initial_frames = frame_counts()
-                        assert initial_frames[2] == 257, initial_frames
+                        paging = command("paginginfo")
+                        tables = re.search(r"Tablas activas: (0x[0-9A-F]+)", paging)
+                        assert tables, paging
+                        assert initial_frames[2] == int(tables[1], 16) + 1, initial_frames
                         assert "Sin tareas registradas" in command("tasks")
                         assert "  blocktest - " in command("help")
                         assert "Uso: blocktest" in command("blocktest extra")

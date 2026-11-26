@@ -130,18 +130,16 @@ test-procesos:
 	$(MAKE) BUILD=$(BUILD)/procesos PROCESS_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_PROCESSES" iso
 	$(PYTHON) tests/qemu_processes.py "$(QEMU)" "$(BUILD)/procesos/miniOS.iso" 128M --check-process
 
-GRUB_CONFIG ?= boot/grub/grub.cfg
-
-$(ISO): $(KERNEL) $(GRUB_CONFIG)
+$(ISO): $(KERNEL) boot/grub/grub.cfg
 	@rm -rf $(ISODIR)
 	@mkdir -p $(ISODIR)/boot/grub
 	@cp $(KERNEL) $(ISODIR)/boot/kernel.elf
-	@cp $(GRUB_CONFIG) $(ISODIR)/boot/grub/grub.cfg
+	@cp boot/grub/grub.cfg $(ISODIR)/boot/grub/grub.cfg
 	$(GRUB) -o $@ $(ISODIR)
 	@echo "==> ISO arrancable: $@"
 
 run: $(ISO)
-	$(QEMU) -cdrom $(ISO) -m 128M
+	$(QEMU) -accel tcg -cdrom $(ISO) -m 128M -display gtk,zoom-to-fit=on -no-reboot
 
 run-nox: $(ISO)
 	$(QEMU) -cdrom $(ISO) -m 128M -display none -serial stdio -no-reboot
@@ -154,12 +152,9 @@ $(BUILD):
 
 -include $(OBJECTS:.o=.d)
 
-.PHONY: gui-iso run-gui test-gui
-gui-iso:
-	$(MAKE) BUILD=$(BUILD)/gui CPPFLAGS="$(CPPFLAGS) -DMINIOS_GUI" GRUB_CONFIG=boot/grub/grub-gui.cfg iso
+.PHONY: run-gui test-gui
+# Alias para las guias anteriores. Arranca la misma ISO que make run.
+run-gui: run
 
-run-gui: gui-iso
-	$(QEMU) -accel tcg -m 128M -cdrom $(BUILD)/gui/miniOS.iso -display gtk,zoom-to-fit=on -no-reboot
-
-test-gui: gui-iso
-	$(PYTHON) tests/qemu_desktop.py "$(QEMU)" "$(BUILD)/gui/miniOS.iso"
+test-gui: $(ISO)
+	$(PYTHON) tests/qemu_desktop.py "$(QEMU)" "$(ISO)"

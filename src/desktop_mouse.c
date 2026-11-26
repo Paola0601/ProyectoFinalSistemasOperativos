@@ -1,4 +1,3 @@
-#ifdef MINIOS_GUI
 /* Raton PS/2 relativo: paquetes de 3 bytes o IntelliMouse de 4 bytes. */
 #include "mouse.h"
 #include "keyboard.h"
@@ -12,7 +11,7 @@ static unsigned used;
 static uint8_t packet[4];
 static int x = FB_WIDTH / 2, y = FB_HEIGHT / 2;
 static unsigned left_presses;
-static int click_x, click_y;
+static int click_x, click_y, release_x, release_y;
 
 static int ready_write(void)
 {
@@ -85,7 +84,11 @@ int mouse_available(void) { return available; }
 struct mouse_state mouse_sample(void)
 {
     uint32_t flags = irq_save();
-    struct mouse_state state = {x, y, click_x, click_y, buttons, left_presses};
+    struct mouse_state state = {
+        .x = x, .y = y, .click_x = click_x, .click_y = click_y,
+        .release_x = release_x, .release_y = release_y,
+        .buttons = buttons, .left_presses = left_presses
+    };
     irq_restore(flags);
     return state;
 }
@@ -110,6 +113,9 @@ static void mouse_on_byte(uint8_t byte)
         click_x = x;
         click_y = y;
         left_presses++;
+    } else if (!(next & 1) && (buttons & 1)) {
+        release_x = x;
+        release_y = y;
     }
     buttons = next;
 }
@@ -122,4 +128,3 @@ void mouse_on_irq(void)
     if (status & 0xC0) { used = 0; return; }
     mouse_on_byte(data);
 }
-#endif

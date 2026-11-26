@@ -40,6 +40,8 @@ Si WSL no muestra la ventana, ejecutar dentro de Ubuntu/Windows Terminal:
 
     qemu-system-i386 -accel tcg -cdrom build/miniOS.iso -m 128M -display curses -no-reboot
 
+En el menú inicial de GRUB, elige **Consola VGA (recuperacion)** para usar curses.
+
 Se ejecuta la ISO en QEMU. No se instala el miniOS en el disco real.
 Cerrar instancias antiguas antes de probar para no confundir una ISO nueva
 con el kernel que una ventana anterior ya cargo en memoria. El prompt del

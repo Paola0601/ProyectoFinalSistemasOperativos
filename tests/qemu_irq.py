@@ -69,15 +69,18 @@ with tempfile.TemporaryDirectory(prefix="minios-irq-") as directory:
                     assert b"PIT mHz: 99998" in second_reply
                     registers = hmp("info registers")
                     assert int(re.search(r"EFL=(\w+)", registers)[1], 16) & 0x200
-                    pic = hmp("info pic")
-                    assert "imr=fc" in pic.lower() and "imr=ff" in pic.lower(), pic
+                    info = command("info")
+                    pic = hmp("info pic").lower()
+                    master, slave = ("f8", "ef") if b"IRQ12" in info else ("fc", "ff")
+                    assert re.search(r"pic0:.*imr=" + master, pic), pic
+                    assert re.search(r"pic1:.*imr=" + slave, pic), pic
                     assert "irq_base=20" in pic.lower() and "irq_base=28" in pic.lower(), pic
                     print(pic)
                     print(registers)
                     for _ in range(12):
                         assert command("echo holx\ba") == b"echo holx\b \ba\nhola\n" + prompt
                     assert b"MAPA DE MEMORIA" in command("meminfo")
-                    assert b"IRQ1" in command("info")
+                    assert b"teclado PS/2, IRQ1 (" in info
                     assert b"EXCEPTION" not in serial.read_bytes()
                     print("PASS IRQ: ticks", first, second, "PIC masks, IF, PS/2 and meminfo")
                     qmp("quit")

@@ -1,4 +1,3 @@
-#ifdef MINIOS_GUI
 #include "framebuffer.h"
 #include "paging.h"
 
@@ -127,4 +126,3 @@ void fb_terminal_cell(int row, int col, uint16_t entry)
     char letter[] = {(char)entry, 0};
     surface_text(s, x + 1, y + 6, letter, 1, palette[(entry >> 8) & 15u]);
 }
-#endif

@@ -1,5 +1,7 @@
 import json, socket, subprocess, tempfile, time, pathlib
 
+from qemu_scheduler import wait_for
+
 repo = pathlib.Path(__file__).resolve().parents[1]
 out = repo / 'build/test-results'
 out.mkdir(parents=True, exist_ok=True)
@@ -26,12 +28,13 @@ with tempfile.TemporaryDirectory(prefix='minios-review-') as tmp:
             for c in text:
                 qmp('human-monitor-command', {'command-line':'sendkey '+mapping.get(c,c)+' 10'})
                 time.sleep(.025)
-        time.sleep(2)
-        assert 'miniOS> ' in serial.read_text()
+        wait_for(lambda: serial.exists() and serial.read_bytes().endswith(b'miniOS> '))
         results = ['PASS boot: miniOS and prompt']
         cases=[('help\n','Comandos disponibles:'), ('info\n','Entrada        : teclado PS/2, IRQ1'), ('echo hola mundo\n','hola mundo'), ('xyz\n','Comando no reconocido: xyz'), ('\n','miniOS> '), ('   echo   hola\n','hola'), ('echo\n','miniOS> '), ('echo holx\ba\n','hola'), ('clear\n','\x1b[2J\x1b[H'), ('echo '+'a'*122+'z\n','ERROR: orden demasiado larga'), ('echo fin\n','fin'), ('echo\thola\n','hola')]
         for text, expected in cases:
-            before=len(serial.read_bytes()); keys(text); time.sleep(.08)
+            before=len(serial.read_bytes())
+            keys(text)
+            wait_for(lambda: serial.stat().st_size > before and serial.read_bytes().endswith(b'miniOS> '))
             response=serial.read_bytes()[before:].decode(errors='replace')
             assert expected in response, (repr(text),repr(response))
             assert response.endswith('miniOS> '), repr(response)

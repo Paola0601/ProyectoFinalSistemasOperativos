@@ -1,4 +1,3 @@
-#ifdef MINIOS_GUI
 #include "framebuffer.h"
 
 void surface_fill(struct surface s, int x, int y, int w, int h, uint32_t color)
@@ -101,4 +100,3 @@ void surface_text(struct surface s, int x, int y, const char *text, int scale, u
                     surface_fill(s, x + dx * scale, y + dy * scale, scale, scale, color);
     }
 }
-#endif

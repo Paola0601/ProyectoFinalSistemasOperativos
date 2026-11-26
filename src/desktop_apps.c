@@ -1,4 +1,3 @@
-#ifdef MINIOS_GUI
 #include "desktop_apps.h"
 #include "keyboard.h"
 #include "string.h"
@@ -198,4 +197,3 @@ void app_draw(struct desktop_app *app, struct surface s)
         surface_fill(s, 6 + a->food_x*8, 17 + a->food_y*8, 5, 5, 0xe66b51);
     }
 }
-#endif

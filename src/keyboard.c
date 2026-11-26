@@ -3,9 +3,7 @@
 #include "keyboard.h"
 #include "io.h"
 #include "irq.h"
-#ifdef MINIOS_GUI
 #include "mouse.h"
-#endif
 
 #define KBD_DATA    0x60
 #define KBD_STATUS  0x64
@@ -49,7 +47,6 @@ static int initialized;
 static int extended;
 static unsigned pause_bytes;
 
-#ifdef MINIOS_GUI
 static int desktop_keys, control_pressed;
 
 void keyboard_desktop_mode(int enabled)
@@ -59,7 +56,6 @@ void keyboard_desktop_mode(int enabled)
     tail = head;
     irq_restore(flags);
 }
-#endif
 
 static void enqueue(unsigned char key)
 {
@@ -81,9 +77,7 @@ void keyboard_on_irq(void)
 {
     uint8_t status = inb(KBD_STATUS);
     if (!(status & 1)) return;
-#ifdef MINIOS_GUI
     if (status & 0x20) { mouse_on_irq(); return; }
-#endif
     uint8_t sc = inb(KBD_DATA);
     if (status & 0xE0) return; /* AUX, timeout o paridad. */
     if (pause_bytes) { --pause_bytes; return; }
@@ -91,7 +85,6 @@ void keyboard_on_irq(void)
     if (sc == 0xE0) { extended = 1; return; }
     if (extended) {
         extended = 0;
-#ifdef MINIOS_GUI
         if (sc == 0x1D) control_pressed |= 2;
         if (sc == 0x9D) control_pressed &= ~2;
         if (desktop_keys) {
@@ -102,10 +95,8 @@ void keyboard_on_irq(void)
             case 0x50: enqueue(KEY_DOWN); break;
             }
         }
-#endif
         return;
     }
-#ifdef MINIOS_GUI
     if (sc == 0x1D) { control_pressed |= 1; return; }
     if (sc == 0x9D) { control_pressed &= ~1; return; }
     if (desktop_keys && sc == 0x01) { enqueue(27); return; }
@@ -113,7 +104,6 @@ void keyboard_on_irq(void)
         enqueue(KEY_SAVE);
         return;
     }
-#endif
     unsigned make = sc & 0x7F;
     if (make == 0x2A || make == 0x36) {
         int bit = make == 0x2A ? 1 : 2;
