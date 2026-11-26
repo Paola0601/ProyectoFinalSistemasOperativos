@@ -99,3 +99,8 @@ aislados ni ejecutables ELF. La consola vuelve al terminar o esperar mensajes.
 Manual: docs/PROCESOS-IPC.md. Cobertura del curso: docs/SILABO-COBERTURA.md.
 Validacion: make test-procesos. El estado de version 1 debe confirmarse despues
 de la revision del PR y la demostracion del equipo.
+
+## Editor de consola
+
+edit nombre permite escribir archivos y scripts de varias lineas, guardar o cancelar.
+Consulta [el manual del editor](docs/EDITOR.md).
