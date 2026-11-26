@@ -99,3 +99,12 @@ aislados ni ejecutables ELF. La consola vuelve al terminar o esperar mensajes.
 Manual: docs/PROCESOS-IPC.md. Cobertura del curso: docs/SILABO-COBERTURA.md.
 Validacion: make test-procesos. El estado de version 1 debe confirmarse despues
 de la revision del PR y la demostracion del equipo.
+
+## Escritorio en QEMU
+
+Desde Ubuntu o WSL 2, ejecuta **make run-gui** y escribe **desktop** en la
+shell del miniOS. Con el raton puedes abrir iconos, elegir ventanas, arrastrar
+sus barras y cerrarlas. **Esc** o el boton **TERMINAL** vuelven a la shell.
+**make test-gui** comprueba el escritorio y guarda capturas reales en
+build/gui/test-results/. La ISO VGA de texto se abre con **make run**.
+Consulta [la guia de demostracion y el diagnostico](docs/ESCRITORIO.md).
