@@ -7,6 +7,16 @@ mb2_header_start:
     .long mb2_header_end - mb2_header_start
     .long -(0xE85250D6 + 0 + (mb2_header_end - mb2_header_start))
 
+#ifdef MINIOS_GUI
+    /* Solicitud opcional de framebuffer RGB (Multiboot2 tag 5). */
+    .short 5
+    .short 1
+    .long 20
+    .long 640
+    .long 480
+    .long 32
+    .balign 8
+#endif
     .short 0
     .short 0
     .long 8

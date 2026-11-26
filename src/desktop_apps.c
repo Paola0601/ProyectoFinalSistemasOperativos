@@ -1,0 +1,201 @@
+#ifdef MINIOS_GUI
+#include "desktop_apps.h"
+#include "keyboard.h"
+#include "string.h"
+
+#define WHITE 0xe7e8df
+#define FIELD 0x0a0e14
+#define SNAKE_COLS 22
+#define SNAKE_ROWS 14
+
+static void snake_food(struct desktop_app *app)
+{
+    typeof(app->snake) *s = &app->snake;
+    s->random = s->random * 1664525u + 1013904223u;
+    unsigned cell = s->random % (SNAKE_COLS * SNAKE_ROWS);
+    for (unsigned attempt = 0; attempt < SNAKE_COLS * SNAKE_ROWS; attempt++) {
+        int x = cell % SNAKE_COLS, y = cell / SNAKE_COLS;
+        unsigned i = 0;
+        while (i < s->count && (s->x[i] != x || s->y[i] != y)) i++;
+        if (i == s->count) {
+            s->food_x = x;
+            s->food_y = y;
+            return;
+        }
+        cell = (cell + 1) % (SNAKE_COLS * SNAKE_ROWS);
+    }
+}
+
+void app_init(struct desktop_app *app, enum app_kind kind, const char *title)
+{
+    memset(app, 0, sizeof(*app));
+    app->kind = kind;
+    app->title = title;
+    if (kind == APP_EDITOR) {
+        app->editor.name = title;
+        int read = ramfs_read(title, app->editor.text, sizeof(app->editor.text), &app->editor.size);
+        app->editor.status = read == RAMFS_OK ? "Ctrl+S guarda | RAMFS" : "Archivo nuevo | Ctrl+S";
+    } else if (kind == APP_BRICK) {
+        app->brick = (typeof(app->brick)){.x=80,.y=78,.dx=2,.dy=-2,.paddle=70,.bricks=0x1fffffu};
+    } else if (kind == APP_SNAKE) {
+        app->snake.count = 3;
+        app->snake.dx = 1;
+        app->snake.random = 42;
+        for (unsigned i = 0; i < 3; i++) {
+            app->snake.x[i] = 8 - i;
+            app->snake.y[i] = 6;
+        }
+        snake_food(app);
+    }
+}
+
+static void editor_key(struct desktop_app *app, int key)
+{
+    typeof(app->editor) *ed = &app->editor;
+    if (key == KEY_SAVE) {
+        int result = ramfs_write(ed->name, ed->text, ed->size);
+        if (result == RAMFS_NOT_FOUND) {
+            result = ramfs_create(ed->name);
+            if (result == RAMFS_OK) {
+                result = ramfs_write(ed->name, ed->text, ed->size);
+                if (result != RAMFS_OK) ramfs_remove(ed->name);
+            }
+        }
+        app->dirty = result != RAMFS_OK;
+        ed->status = result == RAMFS_OK ? "Guardado en RAMFS" : "Error al guardar";
+        return;
+    }
+    if (key == '\b' && ed->size) ed->size--;
+    else if (key == '\n' || (key >= 32 && key <= 126)) {
+        if (ed->size == sizeof(ed->text)) {
+            ed->status = "Limite de 256 bytes";
+            return;
+        }
+        ed->text[ed->size++] = (char)key;
+    } else return;
+    app->dirty = 1;
+    ed->status = "* Ctrl+S guarda | RAMFS";
+}
+
+void app_key(struct desktop_app *app, int key)
+{
+    if (app->kind == APP_EDITOR) editor_key(app, key);
+    else if (app->kind == APP_BRICK) {
+        int *paddle = &app->brick.paddle;
+        if (key == KEY_LEFT || key == 'a') *paddle -= 9;
+        if (key == KEY_RIGHT || key == 'd') *paddle += 9;
+        if (*paddle < 4) *paddle = 4;
+        if (*paddle > APP_WIDTH - 40) *paddle = APP_WIDTH - 40;
+    } else if (app->kind == APP_SNAKE) {
+        typeof(app->snake) *s = &app->snake;
+        if ((key == KEY_LEFT || key == 'a') && s->x[0] == s->x[1]) { s->dx = -1; s->dy = 0; }
+        if ((key == KEY_RIGHT || key == 'd') && s->x[0] == s->x[1]) { s->dx = 1; s->dy = 0; }
+        if ((key == KEY_UP || key == 'w') && s->y[0] == s->y[1]) { s->dy = -1; s->dx = 0; }
+        if ((key == KEY_DOWN || key == 's') && s->y[0] == s->y[1]) { s->dy = 1; s->dx = 0; }
+    }
+}
+
+static void brick_step(struct desktop_app *app)
+{
+    typeof(app->brick) *b = &app->brick;
+    b->x += b->dx;
+    b->y += b->dy;
+    if (b->x <= 2 || b->x >= APP_WIDTH - 5) b->dx = -b->dx;
+    if (b->y <= 14) b->dy = 2;
+    if (b->y >= 114 && b->y <= 118 && b->dy > 0 &&
+        b->x >= b->paddle - 2 && b->x < b->paddle + 36) b->dy = -2;
+    if (b->y > APP_HEIGHT - 6) {
+        b->x = b->paddle + 16;
+        b->y = 94;
+        b->dy = -2;
+    }
+    int col = (b->x - 8) / 24, row = (b->y - 21) / 10;
+    if (b->x >= 8 && b->y >= 21 && col < 7 && row < 3) {
+        unsigned bit = 1u << (row * 7 + col);
+        if (b->bricks & bit) {
+            b->bricks &= ~bit;
+            b->dy = -b->dy;
+            if (!b->bricks) b->bricks = 0x1fffffu;
+        }
+    }
+}
+
+static void snake_step(struct desktop_app *app)
+{
+    typeof(app->snake) *s = &app->snake;
+    int x = (s->x[0] + s->dx + SNAKE_COLS) % SNAKE_COLS;
+    int y = (s->y[0] + s->dy + SNAKE_ROWS) % SNAKE_ROWS;
+    int grows = x == s->food_x && y == s->food_y &&
+        s->count < sizeof(s->x);
+    unsigned solid = s->count - (unsigned)!grows;
+    for (unsigned i = 0; i < solid; i++) {
+        if (x == s->x[i] && y == s->y[i]) {
+            app_init(app, APP_SNAKE, app->title);
+            return;
+        }
+    }
+    if (grows) s->count++;
+    for (unsigned i = s->count - 1; i > 0; i--) {
+        s->x[i] = s->x[i-1];
+        s->y[i] = s->y[i-1];
+    }
+    s->x[0] = x;
+    s->y[0] = y;
+    if (x == s->food_x && y == s->food_y) snake_food(app);
+}
+
+void app_tick(struct desktop_app *app, uint32_t frame)
+{
+    if (app->kind == APP_BRICK) brick_step(app);
+    if (app->kind == APP_SNAKE && frame % 5 == 0) snake_step(app);
+}
+
+static void draw_editor(struct desktop_app *app, struct surface s)
+{
+    typeof(app->editor) *ed = &app->editor;
+    /* Vista del extremo editable del archivo. Conserva saltos y envuelve texto. */
+    enum { COLS = 29, ROWS = 11 };
+    unsigned rows = 0, col = 0;
+    for (size_t i = 0; i < ed->size; i++) {
+        if (ed->text[i] == '\n' || ++col == COLS) { rows++; col = 0; }
+    }
+    unsigned skip = rows >= ROWS ? rows - ROWS + 1 : 0;
+    unsigned row = 0;
+    col = 0;
+    for (size_t i = 0; i < ed->size; i++) {
+        char c = ed->text[i];
+        if (row >= skip && c != '\n') {
+            char letter[] = {c, 0};
+            surface_text(s, 6 + col * 6, 8 + (row - skip) * 10, letter, 1, WHITE);
+        }
+        if (c == '\n' || ++col == COLS) { row++; col = 0; }
+    }
+    surface_fill(s, 6 + col * 6, 16 + (row - skip) * 10, 5, 1, 0x83dfc5);
+    surface_fill(s, 0, APP_HEIGHT - 15, APP_WIDTH, 15, 0x1e252b);
+    surface_text(s, 5, APP_HEIGHT - 11, ed->status, 1, WHITE);
+}
+
+void app_draw(struct desktop_app *app, struct surface s)
+{
+    surface_fill(s, 0, 0, s.width, s.height, FIELD);
+    if (app->kind == APP_EDITOR) draw_editor(app, s);
+    else if (app->kind == APP_BRICK) {
+        typeof(app->brick) *b = &app->brick;
+        surface_text(s, 8, 4, "BRICK  |  A / D", 1, 0x9fbbd6);
+        for (unsigned i = 0; i < 21; i++)
+            if (b->bricks & (1u << i)) {
+                static const uint32_t colors[] = {0x588bfa,0x8c6be4,0xc185d4};
+                surface_fill(s, 8 + i % 7 * 24, 21 + i / 7 * 10, 21, 7, colors[i/7]);
+            }
+        surface_fill(s, b->paddle, 118, 36, 4, 0xe66b51);
+        surface_fill(s, b->x, b->y, 4, 4, WHITE);
+    } else if (app->kind == APP_SNAKE) {
+        typeof(app->snake) *a = &app->snake;
+        surface_text(s, 8, 4, "SNAKE  |  WASD", 1, 0x9fbbd6);
+        surface_fill(s, 5, 16, SNAKE_COLS * 8, SNAKE_ROWS * 8, 0x10201e);
+        for (unsigned n = 0; n < a->count; n++)
+            surface_fill(s, 5 + a->x[n]*8, 16 + a->y[n]*8, 7, 7, n ? 0x55ba8c : 0xa3ed87);
+        surface_fill(s, 6 + a->food_x*8, 17 + a->food_y*8, 5, 5, 0xe66b51);
+    }
+}
+#endif

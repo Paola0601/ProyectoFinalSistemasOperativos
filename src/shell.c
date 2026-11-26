@@ -6,6 +6,9 @@
 #include "memory_map.h"
 #include "keyboard.h"
 #include "string.h"
+#ifdef MINIOS_GUI
+#include "desktop.h"
+#endif
 
 #define SHELL_MAX_LINE 128
 
@@ -138,6 +141,9 @@ void shell_run(uint32_t mbi)
 {
     boot_mbi = mbi;
     static const struct shell_command builtins[] = {
+#ifdef MINIOS_GUI
+        {"desktop", "abre el escritorio grafico (Esc regresa)", desktop_command},
+#endif
         {"help", "muestra esta ayuda", cmd_help},
         {"clear", "limpia la pantalla", cmd_clear},
         {"echo", "imprime el texto indicado (ej: echo hola mundo)", cmd_echo},

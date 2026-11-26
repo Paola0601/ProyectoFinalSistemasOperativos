@@ -17,6 +17,9 @@
 #include "sync_experiment.h"
 #include "deadlock_demo.h"
 #include "process.h"
+#ifdef MINIOS_GUI
+#include "framebuffer.h"
+#endif
 
 #define MULTIBOOT2_BOOTLOADER_MAGIC 0x36D76289u
 
@@ -104,6 +107,11 @@ void kmain(uint32_t magic, uint32_t mbi)
         console_line("ERROR: no se pudo activar la paginacion.");
         for (;;) { __asm__ volatile ("hlt"); }
     }
+
+#ifdef MINIOS_GUI
+    if (fb_init(mbi)) vga_clear();
+    else console_line("Framebuffer RGB no disponible. Continua la consola.");
+#endif
 
     // Temporizador e interrupciones de Jose
     if (pit_commands_init() != SHELL_REGISTER_OK) {

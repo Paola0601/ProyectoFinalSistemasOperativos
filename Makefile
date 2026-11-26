@@ -65,7 +65,7 @@ $(BUILD)/%.o: $(SRC)/%.cpp Makefile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 
 $(BUILD)/%.o: $(SRC)/%.S Makefile | $(BUILD)
-	$(CC) $(ASFLAGS) $(DEPFLAGS) -c $< -o $@
+	$(CC) $(CPPFLAGS) $(ASFLAGS) $(DEPFLAGS) -c $< -o $@
 
 $(BUILD)/task_context_demo.o: tests/task_context_demo.cpp Makefile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
@@ -130,11 +130,13 @@ test-procesos:
 	$(MAKE) BUILD=$(BUILD)/procesos PROCESS_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_PROCESSES" iso
 	$(PYTHON) tests/qemu_processes.py "$(QEMU)" "$(BUILD)/procesos/miniOS.iso" 128M --check-process
 
-$(ISO): $(KERNEL) boot/grub/grub.cfg
+GRUB_CONFIG ?= boot/grub/grub.cfg
+
+$(ISO): $(KERNEL) $(GRUB_CONFIG)
 	@rm -rf $(ISODIR)
 	@mkdir -p $(ISODIR)/boot/grub
 	@cp $(KERNEL) $(ISODIR)/boot/kernel.elf
-	@cp boot/grub/grub.cfg $(ISODIR)/boot/grub/grub.cfg
+	@cp $(GRUB_CONFIG) $(ISODIR)/boot/grub/grub.cfg
 	$(GRUB) -o $@ $(ISODIR)
 	@echo "==> ISO arrancable: $@"
 
@@ -151,3 +153,13 @@ $(BUILD):
 	mkdir -p $(BUILD)
 
 -include $(OBJECTS:.o=.d)
+
+.PHONY: gui-iso run-gui test-gui
+gui-iso:
+	$(MAKE) BUILD=$(BUILD)/gui CPPFLAGS="$(CPPFLAGS) -DMINIOS_GUI" GRUB_CONFIG=boot/grub/grub-gui.cfg iso
+
+run-gui: gui-iso
+	$(QEMU) -accel tcg -m 128M -cdrom $(BUILD)/gui/miniOS.iso -display gtk,zoom-to-fit=on -no-reboot
+
+test-gui: gui-iso
+	$(PYTHON) tests/qemu_desktop.py "$(QEMU)" "$(BUILD)/gui/miniOS.iso"

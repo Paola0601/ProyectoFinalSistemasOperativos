@@ -3,6 +3,9 @@
 #include "keyboard.h"
 #include "io.h"
 #include "irq.h"
+#ifdef MINIOS_GUI
+#include "mouse.h"
+#endif
 
 #define KBD_DATA    0x60
 #define KBD_STATUS  0x64
@@ -46,6 +49,26 @@ static int initialized;
 static int extended;
 static unsigned pause_bytes;
 
+#ifdef MINIOS_GUI
+static int desktop_keys, control_pressed;
+
+void keyboard_desktop_mode(int enabled)
+{
+    uint32_t flags = irq_save();
+    desktop_keys = enabled;
+    tail = head;
+    irq_restore(flags);
+}
+#endif
+
+static void enqueue(unsigned char key)
+{
+    unsigned next = (head + 1) % QUEUE_SIZE;
+    if (next == tail) return;
+    queue[head] = (char)key;
+    head = next;
+}
+
 void keyboard_init(void)
 {
     if (initialized) return;
@@ -58,12 +81,39 @@ void keyboard_on_irq(void)
 {
     uint8_t status = inb(KBD_STATUS);
     if (!(status & 1)) return;
+#ifdef MINIOS_GUI
+    if (status & 0x20) { mouse_on_irq(); return; }
+#endif
     uint8_t sc = inb(KBD_DATA);
     if (status & 0xE0) return; /* AUX, timeout o paridad. */
     if (pause_bytes) { --pause_bytes; return; }
     if (sc == 0xE1) { pause_bytes = 5; return; }
     if (sc == 0xE0) { extended = 1; return; }
-    if (extended) { extended = 0; return; }
+    if (extended) {
+        extended = 0;
+#ifdef MINIOS_GUI
+        if (sc == 0x1D) control_pressed |= 2;
+        if (sc == 0x9D) control_pressed &= ~2;
+        if (desktop_keys) {
+            switch (sc) {
+            case 0x4B: enqueue(KEY_LEFT); break;
+            case 0x4D: enqueue(KEY_RIGHT); break;
+            case 0x48: enqueue(KEY_UP); break;
+            case 0x50: enqueue(KEY_DOWN); break;
+            }
+        }
+#endif
+        return;
+    }
+#ifdef MINIOS_GUI
+    if (sc == 0x1D) { control_pressed |= 1; return; }
+    if (sc == 0x9D) { control_pressed &= ~1; return; }
+    if (desktop_keys && sc == 0x01) { enqueue(27); return; }
+    if (desktop_keys && control_pressed && sc == 0x1F) {
+        enqueue(KEY_SAVE);
+        return;
+    }
+#endif
     unsigned make = sc & 0x7F;
     if (make == 0x2A || make == 0x36) {
         int bit = make == 0x2A ? 1 : 2;
@@ -74,10 +124,7 @@ void keyboard_on_irq(void)
     if (sc & 0x80) return;
     char c = shift_pressed ? keymap_shift[sc] : keymap[sc];
     if (!c) return;
-    unsigned next = (head + 1) % QUEUE_SIZE;
-    if (next == tail) return; /* Descartar el mas reciente. */
-    queue[head] = c;
-    head = next;
+    enqueue((unsigned char)c);
 }
 
 static int dequeue(void)
