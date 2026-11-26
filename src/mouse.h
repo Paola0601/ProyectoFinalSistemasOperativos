@@ -8,6 +8,9 @@ struct mouse_state {
 /* Inicializar con IF=0, despues del teclado. */
 int mouse_init(void);
 int mouse_available(void);
+/* Se negocia al abrir el escritorio y conserva PS/2 como respaldo. */
+void mouse_prefer_absolute(void);
+int mouse_is_absolute(void);
 void mouse_on_irq(void);
 struct mouse_state mouse_sample(void);
 #endif

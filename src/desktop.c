@@ -156,7 +156,7 @@ static void draw(struct mouse_state mouse)
     const char version[] = "miniOS " MINIOS_VERSION;
     surface_text(s, 622 - ((int)sizeof(version) - 1) * 6, TASKBAR + 8, version, 1, WHITE);
     if (status) surface_text(s, 101, TASKBAR + 8, status, 1, 0xe7ba71);
-    if (mouse_available()) draw_cursor(s, mouse);
+    if (mouse_available() && !mouse_is_absolute()) draw_cursor(s, mouse);
     fb_present(0, 0, FB_WIDTH, FB_HEIGHT);
 }
 
@@ -237,6 +237,7 @@ void desktop_command(const char *args)
 {
     if (*args) { console_line("Uso: desktop"); return; }
     if (!fb_ready()) { console_line("Modo texto activo. Reinicia y elige miniOS en GRUB para abrir el escritorio."); return; }
+    mouse_prefer_absolute();
     seed_files();
     memset(windows, 0, sizeof(windows));
     count = 0;

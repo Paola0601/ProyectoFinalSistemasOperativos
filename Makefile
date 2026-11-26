@@ -139,7 +139,7 @@ $(ISO): $(KERNEL) boot/grub/grub.cfg
 	@echo "==> ISO arrancable: $@"
 
 run: $(ISO)
-	$(QEMU) -accel tcg -cdrom $(ISO) -m 128M -display gtk,zoom-to-fit=on -no-reboot
+	$(QEMU) -accel tcg -cdrom $(ISO) -m 128M -machine pc,vmport=on -display gtk,zoom-to-fit=on,show-cursor=on -no-reboot
 
 run-nox: $(ISO)
 	$(QEMU) -cdrom $(ISO) -m 128M -display none -serial stdio -no-reboot

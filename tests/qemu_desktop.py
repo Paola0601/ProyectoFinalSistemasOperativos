@@ -23,6 +23,7 @@ class DesktopVM:
         assert "QMP" in json.loads(wire.readline())
         self.qmp("qmp_capabilities")
         self.x, self.y = 320, 240
+        self.absolute = False
 
     def qmp(self, name, **args):
         self.wire.write((json.dumps(dict(execute=name, arguments=args)) + "\n").encode())
@@ -46,6 +47,14 @@ class DesktopVM:
             self.key("shift-" + n.lower() if n.isupper() else n)
 
     def move(self, x, y):
+        if self.absolute:
+            # QMP normaliza 0..32767. Apunta al centro del pixel pedido.
+            ax = ((2 * x + 1) * 32768) // (2 * 640)
+            ay = ((2 * y + 1) * 32768) // (2 * 480)
+            self.input({"type": "abs", "data": {"axis": "x", "value": ax}},
+                       {"type": "abs", "data": {"axis": "y", "value": ay}})
+            time.sleep(0.08)
+            return
         while (self.x, self.y) != (x, y):
             dx = min(118, max(-118, x - self.x))
             dy = min(118, max(-118, y - self.y))
@@ -112,7 +121,11 @@ def assert_demo(vm):
     vm.capture("shell-arranque")
     vm.type("desktop\n")
     vm.wait_serial(b"[desktop] activo")
+    vm.absolute = True
+    assert any(mouse["current"] and mouse["absolute"] for mouse in vm.qmp("query-mice"))
     idle = vm.capture("escritorio")
+    vm.move(23, 410)
+    assert vm.capture() == idle, "El modo absoluto dibujo un segundo cursor"
     assert pixel(idle, 20, 150) != pixel(idle, 320, 216)
     vm.click(35, 33)  # DOOM pendiente
     changed = vm.capture()
@@ -160,7 +173,13 @@ def assert_demo(vm):
     vm.click(550, 108)  # Cerrar Snake.
 
     vm.click(91, 75)
-    vm.type("prueba gui")
+    vm.type("prueba gui ")
+    vm.key("caps_lock")
+    vm.key("a")
+    vm.key("shift-b")
+    vm.key("1")
+    vm.key("caps_lock")
+    vm.type("Cd")
     vm.key("ctrl-s")
     time.sleep(0.15)
     saved = vm.capture("editor-guardado")
@@ -171,7 +190,7 @@ def assert_demo(vm):
     vm.click(53, 460)
     vm.wait_serial(b"[desktop] de vuelta en la consola.")
     vm.type("cat FILE.TXT\n")
-    vm.wait_serial(b"\nprueba gui\n")
+    vm.wait_serial(b"\nprueba gui Ab1Cd\n")
     vm.type("desktop\n")
     wait_for(lambda: vm.serial.read_bytes().count(b"[desktop] activo") == 2)
     vm.key("esc")
@@ -203,14 +222,29 @@ def assert_recovery(vm):
     assert b"[desktop] activo" not in vm.serial.read_bytes()
 
 
-def run_guest(qemu, iso, case, log_name):
+def assert_relative_mouse(vm):
+    vm.wait_serial(b"miniOS> ")
+    vm.type("desktop\n")
+    vm.wait_serial(b"[desktop] activo")
+    assert any(mouse["current"] and not mouse["absolute"] for mouse in vm.qmp("query-mice"))
+    before = vm.capture()
+    vm.move(160, 82)
+    assert vm.capture() != before, "No se dibujo el puntero PS/2 de respaldo"
+    vm.click(97, 73)
+    assert pixel(vm.capture(), 219, 174) == BLUE
+    vm.click(56, 461)
+    vm.wait_serial(b"[desktop] de vuelta en la consola.")
+
+
+def run_guest(qemu, iso, case, log_name, vmport="on"):
     output = iso.parent / "test-results"
     output.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="minios-desktop-") as folder:
         endpoint = pathlib.Path(folder) / "qmp"
         serial = output / log_name
         serial.write_bytes(b"")
-        args = [qemu, "-accel", "tcg", "-cdrom", str(iso), "-m", "128M",
+        args = [qemu, "-accel", "tcg", "-machine", "pc,vmport=" + vmport,
+                "-cdrom", str(iso), "-m", "128M",
                 "-vga", "std", "-display", "none", "-serial", f"file:{serial}",
                 "-qmp", f"unix:{endpoint},server=on,wait=off", "-no-reboot"]
         guest = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -244,6 +278,8 @@ def main(qemu, iso):
     print("PASS escritorio: arranque, grafica, raton, foco, apps, RAMFS y retorno a consola")
     run_guest(qemu, iso, assert_recovery, "recovery-serial.log")
     print("PASS recuperacion: misma ISO, VGA de texto y shell operativa")
+    run_guest(qemu, iso, assert_relative_mouse, "relative-mouse-serial.log", vmport="off")
+    print("PASS raton relativo: movimiento, cursor y clic sin VMport")
 
 
 if __name__ == "__main__":

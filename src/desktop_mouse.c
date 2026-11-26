@@ -1,11 +1,12 @@
 /* Raton PS/2 relativo: paquetes de 3 bytes o IntelliMouse de 4 bytes. */
 #include "mouse.h"
+#include "vmmouse.h"
 #include "keyboard.h"
 #include "io.h"
 #include "irq.h"
 #include "framebuffer.h"
 
-static int available, wheel;
+static int available, wheel, absolute, probed;
 static unsigned buttons;
 static unsigned used;
 static uint8_t packet[4];
@@ -81,9 +82,55 @@ fail:
     return 0;
 }
 int mouse_available(void) { return available; }
+int mouse_is_absolute(void) { return absolute; }
+
+void mouse_prefer_absolute(void)
+{
+    uint32_t flags = irq_save();
+    if (available && !probed) {
+        probed = 1;
+        absolute = vmmouse_enable();
+        used = 0;
+    }
+    irq_restore(flags);
+}
+
+static void update_buttons(unsigned next)
+{
+    if ((next & 1) && !(buttons & 1)) {
+        click_x = x;
+        click_y = y;
+        left_presses++;
+    } else if (!(next & 1) && (buttons & 1)) {
+        release_x = x;
+        release_y = y;
+    }
+    buttons = next;
+}
+
+static void sample_absolute(void)
+{
+    for (unsigned i = 0; i < 64; i++) {
+        struct vmmouse_event event;
+        int result = vmmouse_read(&event);
+        if (result == 0) return;
+        if (result < 0) {
+            vmmouse_disable();
+            absolute = 0;
+            used = 0;
+            update_buttons(0);
+            return;
+        }
+        x = (event.x * FB_WIDTH) >> 16;
+        y = (event.y * FB_HEIGHT) >> 16;
+        update_buttons(event.buttons);
+    }
+}
+
 struct mouse_state mouse_sample(void)
 {
     uint32_t flags = irq_save();
+    if (absolute) sample_absolute();
     struct mouse_state state = {
         .x = x, .y = y, .click_x = click_x, .click_y = click_y,
         .release_x = release_x, .release_y = release_y,
@@ -94,7 +141,7 @@ struct mouse_state mouse_sample(void)
 }
 static void mouse_on_byte(uint8_t byte)
 {
-    if (!available) return;
+    if (!available || absolute) return;
     if (!used && !(byte & 8)) return;
     packet[used++] = byte;
     if (used < (wheel ? 4u : 3u)) return;
@@ -108,16 +155,7 @@ static void mouse_on_byte(uint8_t byte)
     if (x >= FB_WIDTH) x = FB_WIDTH - 1;
     if (y < 0) y = 0;
     if (y >= FB_HEIGHT) y = FB_HEIGHT - 1;
-    unsigned next = packet[0] & 7;
-    if ((next & 1) && !(buttons & 1)) {
-        click_x = x;
-        click_y = y;
-        left_presses++;
-    } else if (!(next & 1) && (buttons & 1)) {
-        release_x = x;
-        release_y = y;
-    }
-    buttons = next;
+    update_buttons(packet[0] & 7);
 }
 void mouse_on_irq(void)
 {

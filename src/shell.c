@@ -48,7 +48,9 @@ static void cmd_info(const char* arg)
     console_line("Modo CPU       : kernel (anillo 0)");
     console_line(fb_ready() ? "Video          : framebuffer RGB de Multiboot2" :
                               "Video          : VGA modo texto 80x25 (0xB8000)");
-    if (mouse_available()) console_line("Raton          : PS/2, IRQ12");
+    if (mouse_available())
+        console_line(mouse_is_absolute() ? "Raton          : absoluto, VMport" :
+                                           "Raton          : PS/2, IRQ12");
     console_line("Entrada        : teclado PS/2, IRQ1 (cola de entrada)");
     console_line("Salida auxiliar: puerto serie COM1 (0x3F8)");
     console_line("Bootloader     : GRUB (Multiboot2)");
