@@ -87,3 +87,15 @@ deadlocktest reproduce dos hilos bloqueados por mutexes tomados en orden
 inverso y muestra el reporte real del detector de Leon. Cancela su grupo para
 recuperar propietarios y pilas. deadlocktest safe usa el mismo orden y
 comprueba ausencia de ciclo. Ver docs/DEMO-DEADLOCKS.md.
+
+## Version de terminal: programas, procesos e IPC
+
+Consulta apps y prueba run echo hola, run threads 3 y run script archivo.
+spawn prepara un proceso; start o top ejecutan el grupo; ps muestra sus PCB.
+Los procesos poseen PID, estado, datos, hilos y buzon FIFO de mensajes. Son
+procesos administrados del kernel con memoria compartida, no programas Linux
+aislados ni ejecutables ELF. La consola vuelve al terminar o esperar mensajes.
+
+Manual: docs/PROCESOS-IPC.md. Cobertura del curso: docs/SILABO-COBERTURA.md.
+Validacion: make test-procesos. El estado de version 1 debe confirmarse despues
+de la revision del PR y la demostracion del equipo.
