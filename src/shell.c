@@ -1,6 +1,7 @@
 // Shell minima del sistema.
 
 #include "shell.h"
+#include "editor.h"
 #include "version.h"
 #include "console.h"
 #include "memory_map.h"
@@ -139,6 +140,7 @@ void shell_run(uint32_t mbi)
     boot_mbi = mbi;
     static const struct shell_command builtins[] = {
         {"help", "muestra esta ayuda", cmd_help},
+        {"edit", "edita texto y scripts en RAM: edit nombre", editor_command},
         {"clear", "limpia la pantalla", cmd_clear},
         {"echo", "imprime el texto indicado (ej: echo hola mundo)", cmd_echo},
         {"info", "muestra informacion del sistema", cmd_info},
