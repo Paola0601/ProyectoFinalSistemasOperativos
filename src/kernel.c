@@ -16,6 +16,7 @@
 #include "scheduler.h"
 #include "sync_experiment.h"
 #include "deadlock_demo.h"
+#include "process.h"
 
 #define MULTIBOOT2_BOOTLOADER_MAGIC 0x36D76289u
 
@@ -32,6 +33,8 @@ void blocking_timer_selftest(void);
 void semaphore_selftest(void);
 #elif defined(MINIOS_TEST_DEADLOCK)
 void deadlock_selftest(void);
+#elif defined(MINIOS_TEST_PROCESSES)
+void process_selftest(void);
 #endif
 
 void kmain(uint32_t magic, uint32_t mbi)
@@ -119,6 +122,10 @@ void kmain(uint32_t magic, uint32_t mbi)
         console_line("ERROR: no se pudo registrar deadlocktest.");
         for (;;) { __asm__ volatile ("hlt"); }
     }
+    if (process_commands_init() != SHELL_REGISTER_OK) {
+        console_line("ERROR: no se pudieron registrar los comandos de procesos.");
+        for (;;) { __asm__ volatile ("hlt"); }
+    }
     irq_init();
     __asm__ volatile ("sti" : : : "memory");
 #if defined(MINIOS_TEST_SCHEDULER)
@@ -129,6 +136,8 @@ void kmain(uint32_t magic, uint32_t mbi)
     semaphore_selftest();
 #elif defined(MINIOS_TEST_DEADLOCK)
     deadlock_selftest();
+#elif defined(MINIOS_TEST_PROCESSES)
+    process_selftest();
 #endif
     shell_run(mbi);
 }

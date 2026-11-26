@@ -3,5 +3,4 @@ build/
 *.o
 *.elf
 *.iso
-
-docs/INFORME.md
+__pycache__/

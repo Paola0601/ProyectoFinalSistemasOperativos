@@ -1,6 +1,7 @@
 // Shell minima del sistema.
 
 #include "shell.h"
+#include "version.h"
 #include "console.h"
 #include "memory_map.h"
 #include "keyboard.h"
@@ -39,7 +40,7 @@ static void cmd_clear(const char* arg)
 static void cmd_info(const char* arg)
 {
     (void)arg;
-    console_line("miniOS v0.2");
+    console_line("miniOS v" MINIOS_VERSION);
     console_line("Arquitectura   : x86 (i386), 32 bits, modo protegido");
     console_line("Modo CPU       : kernel (anillo 0)");
     console_line("Video          : VGA modo texto 80x25 (0xB8000)");
@@ -153,7 +154,7 @@ void shell_run(uint32_t mbi)
 
     console_clear();
     console_color(VGA_LIGHT_CYAN, VGA_BLACK);
-    console_line("miniOS v0.2");
+    console_line("miniOS v" MINIOS_VERSION);
     console_color(VGA_LIGHT_GREY, VGA_BLACK);
     console_line("Escribe 'help' para ver los comandos disponibles.");
     console_putc('\n');
