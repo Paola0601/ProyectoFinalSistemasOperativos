@@ -14,7 +14,14 @@ static int test(void) {
     CHECK(ramfs_stat(0,&info)==RAMFS_NOT_FOUND);
     CHECK(ramfs_create(NULL)==RAMFS_INVALID);
     CHECK(ramfs_create("")==RAMFS_INVALID);
-    CHECK(ramfs_create("a/b")==RAMFS_INVALID);
+    CHECK(ramfs_create("a/b")==RAMFS_NOT_FOUND);
+    CHECK(ramfs_mkdir("a")==RAMFS_OK);
+    CHECK(ramfs_create("a/b")==RAMFS_OK);
+    CHECK(ramfs_remove("a")==RAMFS_NOT_EMPTY);
+    CHECK(ramfs_create("a//b")==RAMFS_INVALID);
+    CHECK(ramfs_write("a","x",1)==RAMFS_INVALID);
+    CHECK(ramfs_remove("a/b")==RAMFS_OK);
+    CHECK(ramfs_remove("a")==RAMFS_OK);
     CHECK(ramfs_create(".")==RAMFS_INVALID);
     CHECK(ramfs_create("..")==RAMFS_INVALID);
     CHECK(ramfs_create("a b")==RAMFS_INVALID);

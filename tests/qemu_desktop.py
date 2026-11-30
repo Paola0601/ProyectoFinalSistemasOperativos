@@ -3,6 +3,7 @@ import argparse
 import contextlib
 import json
 import pathlib
+import re
 import socket
 import struct
 import subprocess
@@ -43,7 +44,7 @@ class DesktopVM:
 
     def type(self, text):
         for char in text:
-            n = {" ": "spc", "\n": "ret", ".": "dot"}.get(char, char)
+            n = {" ": "spc", "\n": "ret", ".": "dot", "_": "shift-minus", "/": "slash"}.get(char, char)
             self.key("shift-" + n.lower() if n.isupper() else n)
 
     def move(self, x, y):
@@ -129,7 +130,7 @@ def assert_demo(vm):
     assert pixel(idle, 20, 150) != pixel(idle, 320, 216)
     vm.click(35, 33)  # DOOM pendiente
     changed = vm.capture()
-    assert region(idle, 100, 457, 100, 8) != region(changed, 100, 457, 100, 8)
+    assert region(idle, 18, 428, 110, 17) != region(changed, 18, 428, 110, 17)
     vm.click(135, 33)
     vm.click(185, 33)
     initial = vm.capture()
@@ -140,9 +141,33 @@ def assert_demo(vm):
     assert region(initial, 114, 198, 188, 110) != region(later, 114, 198, 188, 110)
     assert region(initial, 370, 132, 180, 100) != region(later, 370, 132, 180, 100)
 
+    vm.click(385, 33)
+    shown = vm.capture()
+    assert pixel(shown, 429, 292) == BLUE
+    def counters_advance():
+        newer = vm.capture()
+        return (region(shown, 492, 406, 70, 7) != region(newer, 492, 406, 70, 7) and
+                region(shown, 492, 418, 70, 7) != region(newer, 492, 418, 70, 7))
+    wait_for(counters_advance)
+    vm.capture("monitor-con-juegos")
+    vm.click(608, 296)
+    vm.click(335, 33)
+    assert pixel(vm.capture(), 317, 292) == BLUE
+    vm.type("touch pract.txt\n")
+    vm.type("write pract.txt hola\n")
+    vm.type("spawn counter 2\n")
+    vm.capture("terminal-con-juegos")
+    vm.click(497, 296)
+    vm.click(385, 33)
+    assert region(vm.capture(), 432, 342, 177, 8) != region(shown, 432, 342, 177, 8)
+    vm.click(608, 296)
+    vm.click(402, 108)  # Devuelve el foco a Snake.
     # La tecla D se descarta para BRICK mientras SNAKE conserva el foco.
-    paddle = region(later, 113, 316, 188, 4)
-    assert any(PADDLE in row for row in paddle)
+    def paddle_position(frame):
+        row = region(frame, 113, 316, 188, 1)[0]
+        return next(x for x in range(188) if row[3*x:3*x+3] == PADDLE)
+
+    paddle = paddle_position(later)
     def snake_row(frame):
         head = bytes((163, 237, 135))
         for row in range(132, 244):
@@ -151,17 +176,17 @@ def assert_demo(vm):
         raise AssertionError("Cabeza de SNAKE fuera de su superficie")
 
     vm.key("d")
-    assert region(vm.capture(), 113, 316, 188, 4) == paddle
+    assert paddle_position(vm.capture()) == paddle
     snake_before = snake_row(vm.capture())
     vm.key("w")
     wait_for(lambda: snake_row(vm.capture()) != snake_before)
-    assert region(vm.capture(), 113, 316, 188, 4) == paddle
+    assert paddle_position(vm.capture()) == paddle
     vm.click(145, 190)
     focused = vm.capture()
     assert pixel(focused, 114, 184) == BLUE and pixel(focused, 368, 102) == GRAY
     vm.key("d")
     time.sleep(0.15)
-    assert region(vm.capture(), 113, 316, 188, 4) != paddle
+    assert paddle_position(vm.capture()) != paddle
     vm.move(145, 190)
     vm.button(True)
     vm.move(187, 233)
@@ -172,6 +197,15 @@ def assert_demo(vm):
     assert pixel(vm.capture(), 156, 227) != BLUE
     vm.click(550, 108)  # Cerrar Snake.
 
+    vm.click(285, 33)
+    assert pixel(vm.capture(), 31, 126) == BLUE
+    vm.click(53, 179)  # Tercer archivo: pract.txt, creado en TERM.
+    assert pixel(vm.capture(), 236, 192) == BLUE
+    vm.type("listo")
+    vm.key("ctrl-s")
+    vm.capture("archivos-y-editor")
+    vm.click(417, 197)
+    vm.click(211, 130)
     vm.click(91, 75)
     vm.type("prueba gui ")
     vm.key("caps_lock")
@@ -189,6 +223,10 @@ def assert_demo(vm):
     assert region(reopened, 220, 195, 150, 108) == region(saved, 220, 195, 150, 108)
     vm.click(53, 460)
     vm.wait_serial(b"[desktop] de vuelta en la consola.")
+    vm.type("cat pract.txt\n")
+    vm.wait_serial(b"\nholalisto\n")
+    vm.type("ps\n")
+    vm.wait_serial(b"counter Ready")
     vm.type("cat FILE.TXT\n")
     vm.wait_serial(b"\nprueba gui Ab1Cd\n")
     vm.type("desktop\n")
@@ -203,6 +241,41 @@ def assert_demo(vm):
     vm.wait_serial(b"PASS pagingtest")
     vm.type("frametest\n")
     vm.wait_serial(b"PASS frametest")
+    vm.type("start snake\n")
+    wait_for(lambda: vm.serial.read_bytes().count(b"[desktop] activo") == 3)
+    assert pixel(vm.capture(), 368, 102) == BLUE
+    vm.click(335, 33)
+    vm.type("start flap\n")
+    wait_for(lambda: pixel(vm.capture(), 228, 250) == BLUE)
+    vm.key("spc")
+    vm.click(497, 296)
+    vm.click(385, 33)
+    wait_for(lambda: pixel(vm.capture(), 429, 292) == BLUE)
+    vm.capture("procesos-de-juegos")
+    vm.key("esc")
+    wait_for(lambda: vm.serial.read_bytes().count(b"[desktop] de vuelta en la consola.") == 3)
+    start = vm.serial.stat().st_size
+    vm.type("ps\n")
+    wait_for(lambda: vm.serial.stat().st_size > start and vm.serial.read_bytes().endswith(b"miniOS> "))
+    table = vm.serial.read_bytes()[start:]
+    for name in (b"brick", b"snake", b"flap"):
+        rows = re.findall(rb"^([0-9]+) 0 " + name + rb" Exited 1 [0-9]+ ([0-9]+) 0 0$", table, re.M)
+        assert rows and all(int(turns) > 0 for _, turns in rows), table
+    assert len(set(re.findall(rb"^([0-9]+) 0 (?:brick|snake|flap) Exited", table, re.M))) == 4
+    vm.type("desktop\n")
+    wait_for(lambda: vm.serial.read_bytes().count(b"[desktop] activo") == 4)
+    vm.click(335, 33)
+    vm.type("echo uno\n")
+    text_color = bytes((231, 232, 223))
+    wait_for(lambda: any(text_color in row for row in region(vm.capture(), 320, 322, 35, 7)))
+    first = region(vm.capture(), 316, 306, 188, 136)
+    vm.click(435, 33)
+    assert pixel(vm.capture(), 31, 292) == BLUE
+    vm.type("echo dos\n")
+    wait_for(lambda: any(text_color in row for row in region(vm.capture(), 34, 322, 35, 7)))
+    assert region(vm.capture(), 316, 306, 188, 136) == first
+    vm.key("esc")
+    wait_for(lambda: vm.serial.read_bytes().count(b"[desktop] de vuelta en la consola.") == 4)
     assert b"EXCEPTION" not in vm.serial.read_bytes()
 
 
@@ -219,7 +292,141 @@ def assert_recovery(vm):
     vm.type("echo recuperado\n")
     vm.wait_serial(b"\nrecuperado\n")
     assert b"recuperado" in vm.read_vga_text()
+    vm.type("help\n")
+    vm.wait_serial(b"Temas: help procesos")
+    wait_for(lambda: vm.serial.read_bytes().endswith(b"miniOS> "))
+    live = vm.read_vga_text()
+    vm.key("pgup")
+    wait_for(lambda: b"Temas: help procesos" in vm.read_vga_text())
+    vm.key("end")
+    wait_for(lambda: vm.read_vga_text() == live)
     assert b"[desktop] activo" not in vm.serial.read_bytes()
+
+
+def wheel(vm, direction):
+    for down in (True, False):
+        vm.input({"type": "btn", "data": {"button": direction, "down": down}})
+        time.sleep(0.03)
+
+
+def assert_scrollback(vm):
+    vm.wait_serial(b"miniOS> ")
+    vm.type("clear\n")
+    start = vm.serial.stat().st_size
+    vm.type("help\n")
+    wait_for(lambda: b"Comandos disponibles:" in vm.serial.read_bytes()[start:] and
+             vm.serial.read_bytes().endswith(b"miniOS> "))
+    live = vm.capture()
+    vm.key("pgup")
+    wait_for(lambda: vm.capture() != live)
+    vm.key("pgdn")
+    wait_for(lambda: vm.capture() == live)
+    wheel(vm, "wheel-up")
+    wait_for(lambda: vm.capture() != live)
+    wheel(vm, "wheel-down")
+    wait_for(lambda: vm.capture() == live)
+    vm.type("echo borrador")
+    before = vm.capture()
+    vm.key("shift-up")
+    wait_for(lambda: vm.capture() != before)
+    vm.key("end")
+    wait_for(lambda: vm.capture() == before)
+    vm.type(" intacto\n")
+    vm.wait_serial(b"\nborrador intacto\n")
+
+    vm.type("desktop\n")
+    vm.wait_serial(b"[desktop] activo")
+    vm.absolute = True
+    vm.click(112, 460)
+    vm.type("help procesos\n")
+    vm.type("help archivos\n")
+    # Indicador verde de la barra ubicada abajo en la salida actual.
+    wait_for(lambda: pixel(vm.capture(), 502, 418) == (134, 219, 195))
+    live = vm.capture()
+    vm.key("pgup")
+    wait_for(lambda: vm.capture() != live)
+    vm.key("end")
+    wait_for(lambda: vm.capture() == live)
+    vm.move(345, 345)
+    wheel(vm, "wheel-up")
+    wait_for(lambda: vm.capture() != live)
+    wheel(vm, "wheel-down")
+    wait_for(lambda: vm.capture() == live)
+    vm.key("esc")
+    vm.wait_serial(b"[desktop] de vuelta en la consola.")
+
+
+def assert_window_manager(vm):
+    vm.wait_serial(b"miniOS> ")
+    vm.type("desktop\n")
+    vm.wait_serial(b"[desktop] activo")
+    vm.absolute = True
+    vm.click(112, 460)  # TERM anclado.
+    wait_for(lambda: pixel(vm.capture(), 317, 292) == BLUE)
+    vm.type("echo sesion\n")
+    letters = bytes((231, 232, 223))
+    wait_for(lambda: any(letters in row for row in region(vm.capture(), 320, 322, 38, 7)))
+    vm.click(482, 298)  # Maximizar terminal.
+    wait_for(lambda: pixel(vm.capture(), 16, 14) == BLUE)
+    vm.type("echo " + "m" * 70 + "\n")
+    # Una sola linea de 70 caracteres llega lejos del borde de la vista compacta.
+    wait_for(lambda: any(letters in row for row in region(vm.capture(), 386, 64, 40, 7)))
+    assert all(letters not in row for row in region(vm.capture(), 386, 71, 40, 3))
+    vm.key("f11")
+    wait_for(lambda: any(letters in row for row in region(vm.capture(), 372, 36, 40, 7)))
+    vm.key("f11")
+    wait_for(lambda: pixel(vm.capture(), 16, 14) == BLUE)
+    vm.type("help procesos\n")
+    wait_for(lambda: any(letters in row for row in region(vm.capture(), 32, 104, 170, 7)))
+    vm.capture("terminal-maximizada")
+    vm.click(604, 19)  # Restaurar tamano anterior.
+    wait_for(lambda: pixel(vm.capture(), 317, 292) == BLUE)
+    saved = region(vm.capture(), 316, 306, 188, 136)
+    vm.click(466, 298)  # Minimizar.
+    wait_for(lambda: pixel(vm.capture(), 317, 292) != BLUE)
+    vm.click(221, 459)  # Recuperar desde la barra.
+    wait_for(lambda: pixel(vm.capture(), 317, 292) == BLUE)
+    assert region(vm.capture(), 316, 306, 188, 136) == saved
+    vm.click(497, 298)
+
+    vm.click(185, 33)
+    vm.click(533, 108)
+    wait_for(lambda: pixel(vm.capture(), 16, 14) == BLUE)
+    vm.capture("snake-maximizado")
+    vm.key("f11")
+    wait_for(lambda: pixel(vm.capture(), 16, 14) == (10, 14, 20))
+    assert pixel(vm.capture(), 20, 450) == (10, 14, 20)
+    vm.capture("snake-pantalla-completa")
+    vm.key("esc")
+    wait_for(lambda: pixel(vm.capture(), 16, 14) == BLUE)
+    vm.click(588, 20)  # Minimizar manteniendo su tamano.
+    wait_for(lambda: pixel(vm.capture(), 16, 14) != BLUE)
+    vm.click(385, 33)  # Comprueba que Snake sigue recibiendo turnos.
+    frame = vm.capture()
+    wait_for(lambda: region(vm.capture(), 492, 418, 65, 7) != region(frame, 492, 418, 65, 7))
+    vm.click(220, 459)
+    wait_for(lambda: pixel(vm.capture(), 16, 14) == BLUE)
+    vm.click(619, 20)
+    vm.click(608, 296)  # Cierra monitor.
+
+    vm.click(173, 460)  # FILES anclado.
+    wait_for(lambda: pixel(vm.capture(), 31, 126) == BLUE)
+    vm.click(196, 132)
+    wait_for(lambda: pixel(vm.capture(), 16, 14) == BLUE)
+    vm.click(278, 102)
+    vm.type("notas\n")
+    vm.capture("explorador-amplio")
+    vm.key("ret")
+    vm.click(178, 103)
+    vm.type("clase.txt\n")
+    vm.key("ret")
+    wait_for(lambda: pixel(vm.capture(), 236, 192) == BLUE)
+    vm.type("una nota")
+    vm.key("ctrl-s")
+    vm.key("esc")
+    vm.wait_serial(b"[desktop] de vuelta en la consola.")
+    vm.type("cat notas/clase.txt\n")
+    vm.wait_serial(b"\nuna nota\n")
 
 
 def assert_relative_mouse(vm):
@@ -236,7 +443,7 @@ def assert_relative_mouse(vm):
     vm.wait_serial(b"[desktop] de vuelta en la consola.")
 
 
-def run_guest(qemu, iso, case, log_name, vmport="on"):
+def run_guest(qemu, iso, case, log_name, vmport="on", drive_args=()):
     output = iso.parent / "test-results"
     output.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="minios-desktop-") as folder:
@@ -247,7 +454,7 @@ def run_guest(qemu, iso, case, log_name, vmport="on"):
                 "-cdrom", str(iso), "-m", "128M",
                 "-vga", "std", "-display", "none", "-serial", f"file:{serial}",
                 "-qmp", f"unix:{endpoint},server=on,wait=off", "-no-reboot"]
-        guest = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        guest = subprocess.Popen(args + list(drive_args), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         try:
             wait_for(endpoint.exists)
             with socket.socket(socket.AF_UNIX) as connection:
@@ -276,6 +483,10 @@ def run_guest(qemu, iso, case, log_name, vmport="on"):
 def main(qemu, iso):
     run_guest(qemu, iso, assert_demo, "desktop-serial.log")
     print("PASS escritorio: arranque, grafica, raton, foco, apps, RAMFS y retorno a consola")
+    run_guest(qemu, iso, assert_window_manager, "window-manager-serial.log")
+    print("PASS ventanas: barra, minimizado, maximizado, pantalla completa y explorador")
+    run_guest(qemu, iso, assert_scrollback, "scrollback-serial.log")
+    print("PASS salida anterior: consola, TERM, teclas, rueda y borrador intacto")
     run_guest(qemu, iso, assert_recovery, "recovery-serial.log")
     print("PASS recuperacion: misma ISO, VGA de texto y shell operativa")
     run_guest(qemu, iso, assert_relative_mouse, "relative-mouse-serial.log", vmport="off")

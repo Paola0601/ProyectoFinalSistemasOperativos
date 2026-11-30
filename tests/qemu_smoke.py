@@ -56,6 +56,21 @@ with tempfile.TemporaryDirectory(prefix='minios-review-') as tmp:
         response = serial.read_bytes()[before:]
         assert b'\nAbCd1!e\nminiOS> ' in response, response
         results.append('PASS keyboard: Shift, Caps Lock, letras y simbolos')
+        before = serial.stat().st_size
+        keys('echo borrador')
+        tap('up')
+        tap('down')
+        tap('ret')
+        wait_for(lambda: b'\nborrador\nminiOS> ' in serial.read_bytes()[before:])
+        before = serial.stat().st_size
+        tap('up')
+        tap('ret')
+        wait_for(lambda: b'\nborrador\nminiOS> ' in serial.read_bytes()[before:])
+        before = serial.stat().st_size
+        keys('history\n')
+        wait_for(lambda: serial.stat().st_size > before and serial.read_bytes().endswith(b'miniOS> '))
+        assert b'\necho borrador\nhistory\n' in serial.read_bytes()[before:]
+        results.append('PASS history: listado, flechas y recuperacion del borrador')
         qmp('human-monitor-command', {'command-line':'info registers'})
         registers=qmp('human-monitor-command', {'command-line':'info registers'})
         (out/'qemu-registers.txt').write_text(registers)

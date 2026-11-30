@@ -158,9 +158,12 @@ $(BUILD):
 
 -include $(OBJECTS:.o=.d)
 
-.PHONY: run-gui test-gui
+.PHONY: run-gui test-gui test-storage
 # Alias para las guias anteriores. Arranca la misma ISO que make run.
 run-gui: run
 
 test-gui: $(ISO)
 	$(PYTHON) tests/qemu_desktop.py "$(QEMU)" "$(ISO)"
+
+test-storage: $(ISO)
+	$(PYTHON) tests/qemu_storage.py "$(QEMU)" "$(ISO)"
