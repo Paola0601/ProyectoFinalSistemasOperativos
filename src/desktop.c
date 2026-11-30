@@ -1,5 +1,7 @@
 #include "desktop.h"
 #include "desktop_apps.h"
+#include "ramfs_disk.h"
+#include "process.h"
 #include "console.h"
 #include "keyboard.h"
 #include "mouse.h"
@@ -15,12 +17,18 @@
 #define WIN_W (APP_WIDTH + 2 * BORDER)
 #define WIN_H (APP_HEIGHT + TITLE_H + BORDER)
 #define MAX_WINDOWS 3
+#define DESKTOP_EDGE 12
+#define TASK_FIRST 204
+#define TASK_WIDTH 94
 
 struct window {
     struct desktop_app app;
+    char title[RAMFS_NAME_MAX + 1];
+    uint32_t frames, pid;
     int x, y;
-    int used;
+    int used, minimized, maximized;
 };
+struct rect { int x, y, width, height; };
 struct launcher {
     const char *label, *title;
     enum app_kind kind;
@@ -31,16 +39,48 @@ static const struct launcher icons[] = {
     {"WTEXT", "FILE.TXT", APP_EDITOR, 85, 23, 0},
     {"BRICK", "BRICK", APP_BRICK, 135, 23, 0},
     {"SNAKE", "SNAKE", APP_SNAKE, 185, 23, 0},
-    {"FLAP", "FLAP", APP_PENDING, 235, 23, 0},
+    {"FLAP", "FLAP", APP_FLAP, 235, 23, 0},
+    {"FILES", "Archivos", APP_FILES, 285, 23, 1},
+    {"TERM", "Terminal", APP_TERM, 335, 23, 0},
+    {"MONITOR", "Procesos", APP_MONITOR, 385, 23, 0},
+    {"TERM2", "Terminal 2", APP_TERM, 435, 23, 0},
     {"FILE2.TXT", "FILE2.TXT", APP_EDITOR, 41, 66, 1},
     {"FILE.TXT", "FILE.TXT", APP_EDITOR, 97, 66, 1}
 };
 
 static struct window windows[MAX_WINDOWS];
 static uint32_t surfaces[MAX_WINDOWS][APP_WIDTH * APP_HEIGHT];
-static int order[MAX_WINDOWS], count, moving;
+static int order[MAX_WINDOWS], count, moving, fullscreen;
 static int grab_x, grab_y;
 static const char *status;
+static int desktop_active;
+
+static const char* game_name(enum app_kind kind)
+{
+    if (kind == APP_BRICK) return "brick";
+    if (kind == APP_SNAKE) return "snake";
+    if (kind == APP_FLAP) return "flap";
+    return 0;
+}
+
+static enum app_kind game_kind(const char* name)
+{
+    if (!strcmp(name, "brick")) return APP_BRICK;
+    if (!strcmp(name, "snake")) return APP_SNAKE;
+    if (!strcmp(name, "flap")) return APP_FLAP;
+    return APP_PENDING;
+}
+
+int desktop_game_name(const char* name)
+{
+    return game_kind(name) != APP_PENDING;
+}
+
+static void game_turn(void* context)
+{
+    struct window* w = context;
+    app_tick(&w->app, ++w->frames);
+}
 
 static int in_rect(int x, int y, int left, int top, int width, int height)
 {
@@ -119,19 +159,91 @@ static void draw_icon(struct surface s, const struct launcher *icon)
     surface_text(s, label_x, y + 22, icon->label, 1, WHITE);
 }
 
+static int focused_position(void)
+{
+    for (int i = count - 1; i >= 0; i--)
+        if (!windows[order[i]].minimized) return i;
+    return -1;
+}
+
+static struct rect window_rect(int slot)
+{
+    struct window* w = &windows[slot];
+    if (fullscreen == slot) return (struct rect){0, 0, FB_WIDTH, FB_HEIGHT};
+    if (w->maximized)
+        return (struct rect){DESKTOP_EDGE, DESKTOP_EDGE, FB_WIDTH - DESKTOP_EDGE * 2,
+                             TASKBAR - DESKTOP_EDGE};
+    return (struct rect){w->x, w->y, WIN_W, WIN_H};
+}
+
+static struct rect content_rect(int slot, struct rect area)
+{
+    if (fullscreen == slot) return area;
+    return (struct rect){area.x + BORDER, area.y + TITLE_H,
+                         area.width - 2 * BORDER, area.height - TITLE_H - BORDER};
+}
+
+static struct surface view(struct surface canvas, struct rect area)
+{
+    return (struct surface){canvas.pixels + area.y * canvas.stride + area.x,
+                            area.width, area.height, canvas.stride};
+}
+
+static void draw_title(struct surface s, const struct window* w, struct rect area, int focused)
+{
+    int right = area.x + area.width;
+    surface_fill(s, area.x, area.y, area.width, TITLE_H, focused ? 0x1745b8 : 0x525d65);
+    struct rect name = {area.x + 6, area.y, area.width - 58, TITLE_H};
+    surface_text(view(s, name), 0, 4, w->app.title, 1, WHITE);
+    if (w->app.dirty) surface_text(s, right - 56, area.y + 4, "*", 1, WHITE);
+    surface_fill(s, right - 46, area.y + 3, 12, 10, 0x263342);
+    surface_text(s, right - 43, area.y + 5, "-", 1, WHITE);
+    surface_fill(s, right - 30, area.y + 3, 12, 10, 0x263342);
+    surface_text(s, right - 27, area.y + 5, w->maximized ? "=" : "+", 1, WHITE);
+    surface_fill(s, right - 14, area.y + 3, 11, 10, 0x523641);
+    surface_text(s, right - 11, area.y + 5, "X", 1, WHITE);
+}
+
 static void draw_window(struct surface s, int slot, int focused)
 {
     struct window *w = &windows[slot];
-    struct surface content = {surfaces[slot], APP_WIDTH, APP_HEIGHT};
-    surface_fill(s, w->x + 3, w->y + 4, WIN_W, WIN_H, 0x16333b);
-    surface_fill(s, w->x, w->y, WIN_W, WIN_H, 0x161a20);
-    surface_fill(s, w->x, w->y, WIN_W, TITLE_H, focused ? 0x1745b8 : 0x525d65);
-    surface_text(s, w->x + 6, w->y + 4, w->app.title, 1, WHITE);
-    if (w->app.dirty) surface_text(s, w->x + 76, w->y + 4, "*", 1, WHITE);
-    surface_fill(s, w->x + WIN_W - 14, w->y + 3, 11, 10, 0x263342);
-    surface_text(s, w->x + WIN_W - 11, w->y + 5, "X", 1, WHITE);
+    struct rect area = window_rect(slot);
+    struct rect body = content_rect(slot, area);
+    struct surface target = view(s, body);
+    if (fullscreen != slot) {
+        if (!w->maximized) surface_fill(s, area.x + 3, area.y + 4, area.width, area.height, 0x16333b);
+        surface_fill(s, area.x, area.y, area.width, area.height, 0x161a20);
+        draw_title(s, w, area, focused);
+    }
+    if (w->app.kind == APP_FILES) {
+        browser_draw(&w->app.browser, target);
+        return;
+    }
+    if (w->app.kind == APP_TERM) {
+        terminal_draw(&w->app.terminal, target);
+        return;
+    }
+    struct surface content = {surfaces[slot], APP_WIDTH, APP_HEIGHT, APP_WIDTH};
     app_draw(&w->app, content);
-    surface_blit(s, w->x + BORDER, w->y + TITLE_H, content);
+    if (w->app.kind == APP_MONITOR) {
+        uint32_t brick = 0, snake = 0, flap = 0;
+        for (int i = 0; i < count; i++) {
+            struct window *open = &windows[order[i]];
+            if (open->app.kind == APP_BRICK) brick = open->frames;
+            if (open->app.kind == APP_SNAKE) snake = open->frames;
+            if (open->app.kind == APP_FLAP) flap = open->frames;
+        }
+        monitor_draw(content, brick, snake, flap);
+    }
+    if (target.width == APP_WIDTH && target.height == APP_HEIGHT) {
+        surface_blit(target, 0, 0, content);
+    } else {
+        int scale = target.width / APP_WIDTH;
+        if (scale > target.height / APP_HEIGHT) scale = target.height / APP_HEIGHT;
+        surface_fill(target, 0, 0, target.width, target.height, 0x0a0e14);
+        surface_blit_scaled(target, (target.width - APP_WIDTH * scale) / 2,
+                            (target.height - APP_HEIGHT * scale) / 2, content, scale);
+    }
 }
 
 static void draw_cursor(struct surface s, struct mouse_state mouse)
@@ -143,19 +255,46 @@ static void draw_cursor(struct surface s, struct mouse_state mouse)
     }
 }
 
+static void draw_taskbar(struct surface s, int focus)
+{
+    surface_fill(s, 12, TASKBAR, 616, 23, 0x1c2531);
+    surface_fill(s, 12, TASKBAR, 616, 1, 0x3d5663);
+    surface_fill(s, 15, TASKBAR + 3, 73, 17, 0x323d4e);
+    surface_text(s, 22, TASKBAR + 8, "> SHELL", 1, WHITE);
+    surface_fill(s, 94, TASKBAR + 3, 48, 17, 0x304854);
+    surface_text(s, 104, TASKBAR + 8, "TERM", 1, WHITE);
+    surface_fill(s, 147, TASKBAR + 3, 51, 17, 0x304854);
+    surface_text(s, 157, TASKBAR + 8, "FILES", 1, WHITE);
+    for (int slot = 0; slot < MAX_WINDOWS; slot++) {
+        struct window* w = &windows[slot];
+        if (!w->used) continue;
+        int x = TASK_FIRST + slot * TASK_WIDTH;
+        uint32_t color = slot == focus ? 0x255881 : w->minimized ? 0x283342 : 0x374457;
+        surface_fill(s, x, TASKBAR + 3, TASK_WIDTH - 4, 17, color);
+        surface_fill(s, x + 5, TASKBAR + 16, 10, 2, w->minimized ? 0x708090 : 0x75c8dd);
+        struct rect label = {x + 5, TASKBAR + 5, TASK_WIDTH - 14, 10};
+        surface_text(view(s, label), 0, 2, w->app.title, 1, WHITE);
+    }
+    const char version[] = "miniOS " MINIOS_VERSION;
+    surface_text(s, 622 - ((int)sizeof(version) - 1) * 6, TASKBAR + 8, version, 1, WHITE);
+}
+
 static void draw(struct mouse_state mouse)
 {
     struct surface s = fb_canvas();
-    draw_background(s);
-    for (unsigned i = 0; i < sizeof(icons)/sizeof(icons[0]); i++) draw_icon(s, &icons[i]);
-    for (int i = 0; i < count; i++) draw_window(s, order[i], i == count - 1);
-    surface_fill(s, 12, TASKBAR, 616, 22, 0x22272f);
-    surface_fill(s, 12, TASKBAR, 616, 1, 0x41545b);
-    surface_fill(s, 14, TASKBAR + 2, 74, 18, 0x343e47);
-    surface_text(s, 20, TASKBAR + 8, "> TERMINAL", 1, WHITE);
-    const char version[] = "miniOS " MINIOS_VERSION;
-    surface_text(s, 622 - ((int)sizeof(version) - 1) * 6, TASKBAR + 8, version, 1, WHITE);
-    if (status) surface_text(s, 101, TASKBAR + 8, status, 1, 0xe7ba71);
+    if (fullscreen >= 0) draw_window(s, fullscreen, 1);
+    else {
+        int focus = focused_position();
+        draw_background(s);
+        for (unsigned i = 0; i < sizeof(icons)/sizeof(icons[0]); i++) draw_icon(s, &icons[i]);
+        for (int i = 0; i < count; i++)
+            if (!windows[order[i]].minimized) draw_window(s, order[i], i == focus);
+        draw_taskbar(s, focus >= 0 ? order[focus] : -1);
+        if (status) {
+            surface_fill(s, 18, TASKBAR - 21, (int)strlen(status) * 6 + 12, 17, 0x222c3b);
+            surface_text(s, 24, TASKBAR - 16, status, 1, 0xe7ba71);
+        }
+    }
     if (mouse_available() && !mouse_is_absolute()) draw_cursor(s, mouse);
     fb_present(0, 0, FB_WIDTH, FB_HEIGHT);
 }
@@ -163,18 +302,16 @@ static void draw(struct mouse_state mouse)
 static void raise_window(int position)
 {
     int item = order[position];
+    windows[item].minimized = 0;
     for (int i = position; i < count - 1; i++) order[i] = order[i + 1];
     order[count - 1] = item;
 }
 
-static void open_icon(const struct launcher *icon)
+static void open_window(enum app_kind kind, const char* title)
 {
-    if (icon->kind == APP_PENDING) {
-        status = icon->x == 35 ? "DOOM pendiente" : "FLAP pendiente";
-        return;
-    }
     for (int i = 0; i < count; i++) {
-        if (!strcmp(windows[order[i]].app.title, icon->title)) {
+        struct desktop_app* app = &windows[order[i]].app;
+        if (app->kind == kind && !strcmp(app->title, title)) {
             raise_window(i);
             return;
         }
@@ -187,45 +324,138 @@ static void open_icon(const struct launcher *icon)
     while (windows[slot].used) slot++;
     struct window *w = &windows[slot];
     w->used = 1;
-    if (icon->kind == APP_BRICK) { w->x = 111; w->y = 182; }
-    else if (icon->kind == APP_SNAKE) { w->x = 365; w->y = 100; }
+    w->minimized = w->maximized = 0;
+    w->frames = w->pid = 0;
+    if (kind == APP_BRICK) { w->x = 111; w->y = 182; }
+    else if (kind == APP_SNAKE) { w->x = 365; w->y = 100; }
+    else if (kind == APP_FLAP) { w->x = 225; w->y = 248; }
+    else if (kind == APP_FILES) { w->x = 28; w->y = 124; }
+    else if (kind == APP_MONITOR) { w->x = 426; w->y = 290; }
+    else if (kind == APP_TERM) { w->x = !strcmp(title, "Terminal 2") ? 28 : 314; w->y = 290; }
     else { w->x = 216 + count * 17; w->y = 172 + count * 18; }
-    app_init(&w->app, icon->kind, icon->title);
+    memcpy(w->title, title, strlen(title) + 1);
+    app_init(&w->app, kind, w->title);
+    const char* program = game_name(kind);
+    if (program) {
+        w->pid = process_native_create(program, game_turn, w);
+        if (!w->pid) {
+            w->used = 0;
+            status = "Sin espacio para otro proceso";
+            return;
+        }
+    }
     order[count++] = slot;
+    if (kind == APP_EDITOR) browser_remember(title);
+}
+
+static void open_file(struct desktop_browser* browser, int row)
+{
+    struct ramfs_info info;
+    if (!browser_file_at(browser, row, &info)) return;
+    browser->selected = row;
+    if (info.directory) {
+        memcpy(browser->path, info.name, strlen(info.name) + 1);
+        browser->selected = 0;
+        browser->status = 0;
+    } else open_window(APP_EDITOR, info.name);
+}
+
+static void window_key(struct window* w, int key)
+{
+    struct desktop_app* app = &w->app;
+    if (app->kind == APP_TERM) terminal_key(&app->terminal, key);
+    else if (app->kind == APP_FILES) {
+        struct desktop_browser* browser = &app->browser;
+        if (key == '\n' && browser->mode == BROWSE) open_file(browser, browser->selected);
+        else browser_key(browser, key);
+    } else app_key(app, key);
+}
+
+static void explorer_click(int slot, struct rect area, int x, int y)
+{
+    struct desktop_app* app = &windows[slot].app;
+    struct rect body = content_rect(slot, area);
+    if (app->kind != APP_FILES || !in_rect(x, y, body.x, body.y, body.width, body.height)) return;
+    int row = browser_click(&app->browser, body.width, body.height, x - body.x, y - body.y);
+    if (row >= 0) {
+        open_file(&app->browser, row);
+        int focus = focused_position();
+        if (fullscreen == slot && focus >= 0 && order[focus] != slot) fullscreen = -1;
+    }
 }
 
 static int click(int x, int y)
 {
     status = 0;
-    if (in_rect(x, y, 12, TASKBAR, 76, 22)) return 0;
+    if (fullscreen >= 0) {
+        explorer_click(fullscreen, window_rect(fullscreen), x, y);
+        return 1;
+    }
+    if (in_rect(x, y, 12, TASKBAR, 76, 23)) return 0;
+    if (in_rect(x, y, 94, TASKBAR + 3, 48, 17)) { open_window(APP_TERM, "Terminal"); return 1; }
+    if (in_rect(x, y, 147, TASKBAR + 3, 51, 17)) { open_window(APP_FILES, "Archivos"); return 1; }
+    if (y >= TASKBAR && y < TASKBAR + 23 && x >= TASK_FIRST &&
+        x < TASK_FIRST + MAX_WINDOWS * TASK_WIDTH) {
+        int slot = (x - TASK_FIRST) / TASK_WIDTH;
+        for (int i = 0; i < count; i++) if (order[i] == slot) {
+            if (i == focused_position()) windows[slot].minimized = 1;
+            else raise_window(i);
+            break;
+        }
+        return 1;
+    }
     for (int i = count - 1; i >= 0; i--) {
         int slot = order[i];
         struct window *w = &windows[slot];
-        if (!in_rect(x, y, w->x, w->y, WIN_W, WIN_H)) continue;
+        struct rect area = window_rect(slot);
+        if (w->minimized || !in_rect(x, y, area.x, area.y, area.width, area.height)) continue;
         raise_window(i);
-        if (in_rect(x, y, w->x + WIN_W - 16, w->y, 16, TITLE_H)) {
-            if (w->app.dirty) status = "Borrador descartado";
-            w->used = 0;
-            count--;
-        } else if (y < w->y + TITLE_H) {
-            moving = slot;
-            grab_x = x - w->x;
-            grab_y = y - w->y;
-        }
+        if (y < area.y + TITLE_H) {
+            int from_right = area.x + area.width - x;
+            if (from_right <= 16) {
+                if (w->app.dirty) status = "Borrador descartado";
+                if (w->pid) process_native_close(w->pid);
+                w->used = 0;
+                count--;
+            } else if (from_right <= 32) {
+                w->maximized = !w->maximized;
+            } else if (from_right <= 48) {
+                w->minimized = 1;
+            } else if (!w->maximized) {
+                moving = slot;
+                grab_x = x - w->x;
+                grab_y = y - w->y;
+            }
+        } else explorer_click(slot, area, x, y);
         return 1;
     }
     for (unsigned i = 0; i < sizeof(icons)/sizeof(icons[0]); i++)
         if (in_rect(x, y, icons[i].x - 25, icons[i].y, 51, 33)) {
-            open_icon(&icons[i]);
+            if (icons[i].kind == APP_PENDING) status = "DOOM pendiente";
+            else open_window(icons[i].kind, icons[i].title);
             break;
         }
     return 1;
 }
 
+static void scroll_under_mouse(struct mouse_state mouse)
+{
+    if (!mouse.wheel) return;
+    for (int i = count - 1; i >= 0; i--) {
+        int slot = order[i];
+        struct window* w = &windows[slot];
+        if (w->minimized || (fullscreen >= 0 && fullscreen != slot)) continue;
+        struct rect area = window_rect(slot);
+        if (!in_rect(mouse.x, mouse.y, area.x, area.y, area.width, area.height)) continue;
+        if (w->app.kind == APP_TERM) terminal_scroll(&w->app.terminal, -mouse.wheel * 3);
+        return;
+    }
+}
+
 static void seed_files(void)
 {
     static int seeded;
-    if (seeded) return;
+    if (seeded || ramfs_disk_restored()) return;
     seeded = 1;
     static const char first[] = "Bienvenida al miniOS!\nEdita este archivo.\n";
     static const char second[] = "Archivos virtuales en RAM.\nCtrl+S para guardar.\n";
@@ -233,20 +463,27 @@ static void seed_files(void)
     if (ramfs_create("FILE2.TXT") == RAMFS_OK) ramfs_write("FILE2.TXT", second, sizeof(second) - 1);
 }
 
-void desktop_command(const char *args)
+static void launch_game(enum app_kind kind)
 {
-    if (*args) { console_line("Uso: desktop"); return; }
+    const char* title = kind == APP_BRICK ? "BRICK" : kind == APP_SNAKE ? "SNAKE" : "FLAP";
+    open_window(kind, title);
+}
+
+static void desktop_run(enum app_kind initial)
+{
     if (!fb_ready()) { console_line("Modo texto activo. Reinicia y elige miniOS en GRUB para abrir el escritorio."); return; }
     mouse_prefer_absolute();
     seed_files();
     memset(windows, 0, sizeof(windows));
     count = 0;
-    moving = -1;
-    status = mouse_available() ? "Esc vuelve a la shell" : "Raton no detectado. Esc vuelve.";
+    moving = fullscreen = -1;
+    status = mouse_available() ? 0 : "Raton no detectado. Esc vuelve.";
     keyboard_desktop_mode(1);
     struct mouse_state mouse = mouse_sample();
     unsigned seen_click = mouse.left_presses;
-    uint32_t frame = 0, last = pit_ticks();
+    desktop_active = 1;
+    if (initial != APP_PENDING) launch_game(initial);
+    uint32_t last = pit_ticks();
     draw(mouse);
     serial_write("[desktop] activo\n");
     for (;;) {
@@ -261,6 +498,7 @@ void desktop_command(const char *args)
             moving = -1;
             if (!click(mouse.click_x, mouse.click_y)) break;
         }
+        scroll_under_mouse(mouse);
         if (moving >= 0) {
             struct window *w = &windows[moving];
             int held = mouse.buttons & 1;
@@ -273,16 +511,68 @@ void desktop_command(const char *args)
         int key;
         unsigned keys = 0;
         while (keys++ < 48 && (key = keyboard_try_getchar()) >= 0) {
-            if (key == 27) goto back;
-            if (key == '\t' && count > 1) raise_window(0);
-            else if (count) app_key(&windows[order[count - 1]].app, key);
+            int focus = focused_position();
+            if (key == KEY_FULLSCREEN) {
+                if (fullscreen >= 0) fullscreen = -1;
+                else if (focus >= 0) fullscreen = order[focus];
+                continue;
+            }
+            if (key == 27) {
+                struct desktop_app* focused = focus >= 0 ? &windows[order[focus]].app : 0;
+                if (focused && focused->kind == APP_FILES && focused->browser.mode != BROWSE) {
+                    focused->browser.mode = BROWSE;
+                    focused->browser.status = 0;
+                    continue;
+                }
+                if (fullscreen >= 0) { fullscreen = -1; continue; }
+                goto back;
+            }
+            if (key == '\t' && fullscreen < 0) {
+                for (int i = 0; i < focus; i++) if (!windows[order[i]].minimized) {
+                    raise_window(i);
+                    break;
+                }
+            } else if (focus >= 0) {
+                int slot = order[focus];
+                window_key(&windows[slot], key);
+                int current = focused_position();
+                if (fullscreen >= 0 && current >= 0 && order[current] != slot)
+                    fullscreen = -1;
+            }
         }
-        frame++;
-        for (int i = 0; i < count; i++) app_tick(&windows[order[i]].app, frame);
+        for (int i = 0; i < count; i++) {
+            struct window* w = &windows[order[i]];
+            if (w->pid) (void)process_native_turn(w->pid);
+            if (w->app.kind == APP_FILES) {
+                struct desktop_browser* browser = &w->app.browser;
+                int files = browser_count(browser);
+                if (browser->selected >= files) browser->selected = files ? files - 1 : 0;
+            }
+        }
         draw(mouse);
     }
 back:
+    for (int i = 0; i < count; i++) {
+        struct window* w = &windows[order[i]];
+        if (w->pid) process_native_close(w->pid);
+    }
+    desktop_active = 0;
     keyboard_desktop_mode(0);
     vga_redraw();
     console_line("[desktop] de vuelta en la consola.");
+}
+
+
+void desktop_command(const char* args)
+{
+    if (*args) { console_line("Uso: desktop"); return; }
+    desktop_run(APP_PENDING);
+}
+
+void desktop_start_game(const char* name)
+{
+    enum app_kind kind = game_kind(name);
+    if (kind == APP_PENDING) return;
+    if (desktop_active) launch_game(kind);
+    else desktop_run(kind);
 }

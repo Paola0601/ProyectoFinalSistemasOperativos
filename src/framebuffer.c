@@ -74,7 +74,7 @@ int fb_init(uint32_t mbi)
 }
 
 int fb_ready(void) { return video != 0; }
-struct surface fb_canvas(void) { return (struct surface){pixels, FB_WIDTH, FB_HEIGHT}; }
+struct surface fb_canvas(void) { return (struct surface){pixels, FB_WIDTH, FB_HEIGHT, FB_WIDTH}; }
 
 void fb_present(int x, int y, int width, int height)
 {

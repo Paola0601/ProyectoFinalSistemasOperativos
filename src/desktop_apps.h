@@ -2,15 +2,19 @@
 #define MINIOS_DESKTOP_APPS_H
 #include "framebuffer.h"
 #include "ramfs.h"
+#include "desktop_tools.h"
 #define APP_WIDTH 188
 #define APP_HEIGHT 136
 
-enum app_kind { APP_PENDING, APP_EDITOR, APP_BRICK, APP_SNAKE };
+enum app_kind { APP_PENDING, APP_EDITOR, APP_BRICK, APP_SNAKE, APP_FLAP, APP_FILES, APP_TERM, APP_MONITOR };
 struct desktop_app {
     enum app_kind kind;
     const char *title;
     int dirty;
     union {
+        struct desktop_browser browser;
+        struct { int player_y, speed, obstacle_x, gap_y; unsigned hops; } flap;
+        struct desktop_terminal terminal;
         struct {
             const char *name;
             char text[RAMFS_DATA_MAX];

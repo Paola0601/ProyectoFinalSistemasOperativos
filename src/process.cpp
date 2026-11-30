@@ -61,7 +61,7 @@ void refresh(Record& r)
     } else if (active) r.pcb.state=tasks::ProcessState::Running;
     else if (ready) r.pcb.state=tasks::ProcessState::Ready;
     else r.pcb.state=tasks::ProcessState::Blocked;
-    if (group_open || running) {
+    if (!r.native_step && (group_open || running)) {
         r.cpu_ticks=r.dispatches=0;
         for(size_t i=0;i<scheduler::task_count();i++) {
             const scheduler::TaskInfo& info=*scheduler::task_at(i);
@@ -91,6 +91,27 @@ namespace processes {
 using namespace detail;
 namespace {
 uint32_t next_pid=100;
+
+Record* free_slot()
+{
+    for (Record& record : records) if (!record.used) return &record;
+    for (Record& record : records)
+        if ((record.pcb.state == tasks::ProcessState::Exited ||
+             record.pcb.state == tasks::ProcessState::Killed) &&
+            (!group_open || record.native_step) &&
+            !record.threads[0].scheduled && !record.threads[1].scheduled) return &record;
+    return nullptr;
+}
+
+void native_entry()
+{
+    Record* record = current();
+    if (!record) return;
+    while (!record->native_closing) {
+        record->native_step(record->native_context);
+        if (!tasks::yield()) break;
+    }
+}
 tasks::TCB observer;
 constexpr tasks::PCB kernel_process{0};
 
@@ -100,7 +121,7 @@ bool ended(const Record& r)
 }
 bool useful_work_remains()
 {
-    for(Record& r:records) if(r.used && r.admitted) {
+    for(Record& r:records) if(r.used && r.admitted && !r.native_step) {
         refresh(r);
         if(ended(r)) continue;
         for(size_t i=0;i<r.pcb.thread_count;i++)
@@ -127,7 +148,7 @@ void release_data(Record& r)
 }
 void harvest()
 {
-    for(Record& r:records) if(r.used && r.admitted) {
+    for(Record& r:records) if(r.used && r.admitted && !r.native_step) {
         refresh(r);
         if(ended(r)) {
             release_data(r);
@@ -137,13 +158,13 @@ void harvest()
 }
 int setup_failed()
 {
-    for(Record& r:records) if(r.used && !ended(r))
+    for(Record& r:records) if(r.used && !r.native_step && !ended(r))
         for(size_t i=0;i<r.pcb.thread_count;i++)
             if(r.threads[i].stack_frame && !r.threads[i].scheduled)
                 (void)tasks::release_stack(r.threads[i]);
     if(observer.stack_frame && !observer.scheduled) (void)tasks::release_stack(observer);
     const bool canceled=scheduler::cancel_pending();
-    for(Record& r:records) if(r.used && !ended(r)) {
+    for(Record& r:records) if(r.used && !r.native_step && !ended(r)) {
         r.admitted=false;
         r.pcb.state=tasks::ProcessState::Exited;
         r.pcb.exit_code=NO_MEMORY;
@@ -172,9 +193,7 @@ int create(const char* program,const char* arguments,uint32_t& pid)
 {
     if(!program || !arguments) return INVALID;
     if(tasks::current() || running || group_open) return BUSY;
-    Record* slot=nullptr;
-    for(Record& r:records) if(!r.used) {slot=&r;break;}
-    if(!slot) for(Record& r:records) if(ended(r)) {slot=&r;break;}
+    Record* slot=free_slot();
     if(!slot) return FULL;
     if(next_pid>0x3FFFFFFEu) return FULL;
     // Validar en el slot solo si ya esta fuera del scheduler.
@@ -190,6 +209,7 @@ int create(const char* program,const char* arguments,uint32_t& pid)
     slot->pcb.data_frame=frame;
     slot->pcb.created_tick=pit_ticks();
     slot->pcb.state=tasks::ProcessState::Ready;
+    slot->native_step=nullptr; slot->native_context=nullptr; slot->native_closing=false;
     slot->used=true; slot->admitted=false; slot->stop=false;
     slot->finished_recorded=false; slot->last_progress=0;
     slot->cpu_ticks=slot->dispatches=0;
@@ -198,6 +218,57 @@ int create(const char* program,const char* arguments,uint32_t& pid)
     pid=slot->pcb.pid;
     return OK;
 }
+uint32_t native_create(const char* name, void (*step)(void*), void* context)
+{
+    if (!name || !step || strlen(name) >= sizeof(Record::name) ||
+        running || tasks::current() || next_pid > 0x3ffffffeu) return 0;
+    Record* record = free_slot();
+    if (!record) return 0;
+    /* initialize_dynamic no publica el proceso hasta que la pila existe. */
+    if (!tasks::initialize_dynamic(record->threads[0], next_pid * 4, record->pcb, native_entry))
+        return 0;
+    memcpy(record->name, name, strlen(name) + 1);
+    record->pcb = {next_pid++};
+    record->pcb.name = record->name;
+    record->pcb.thread_count = 1;
+    record->pcb.managed = true;
+    record->pcb.created_tick = pit_ticks();
+    record->pcb.state = tasks::ProcessState::Ready;
+    record->native_step = step;
+    record->native_context = context;
+    record->native_closing = false;
+    record->used = record->admitted = true;
+    record->stop = record->finished_recorded = false;
+    record->cpu_ticks = record->dispatches = record->last_progress = 0;
+    record->head = record->count = 0;
+    return record->pcb.pid;
+}
+
+int native_turn(uint32_t pid)
+{
+    Record* record = find(pid);
+    if (!record || !record->native_step || ended(*record)) return 0;
+    uint32_t start_tick = pit_ticks();
+    record->pcb.state = tasks::ProcessState::Running;
+    if (!tasks::resume(record->threads[0])) { refresh(*record); return 0; }
+    record->dispatches++;
+    record->cpu_ticks += pit_ticks() - start_tick;
+    refresh(*record);
+    if (ended(*record)) {
+        (void)tasks::release_stack(record->threads[0]);
+        record->native_context = nullptr;
+    }
+    return 1;
+}
+
+void native_close(uint32_t pid)
+{
+    Record* record = find(pid);
+    if (!record || !record->native_step || ended(*record)) return;
+    record->native_closing = true;
+    (void)native_turn(pid);
+}
+
 int inspect(uint32_t pid,Info& info)
 {
     uint32_t flags=irq_save();
@@ -215,6 +286,17 @@ uint32_t current_pid()
     Record* r=current();
     return r ? r->pcb.pid : 0;
 }
+int summary_at(size_t slot, process_summary* out)
+{
+    if (!out || slot >= capacity || !records[slot].used) return 0;
+    uint32_t flags = irq_save();
+    Record& record = records[slot];
+    refresh(record);
+    *out = {record.pcb.pid, record.cpu_ticks, record.name, state_name(record.pcb.state)};
+    irq_restore(flags);
+    return 1;
+}
+
 void print_table()
 {
     uint32_t flags=irq_save();
@@ -240,11 +322,11 @@ int start(bool monitor)
 {
     if(running || tasks::current()) return BUSY;
     bool jobs=false;
-    for(Record& r:records) if(r.used && !ended(r)) jobs=true;
+    for(Record& r:records) if(r.used && !r.native_step && !ended(r)) jobs=true;
     if(!jobs) return OK;
     if(!group_open) {
         if(!scheduler::reset()) return BUSY;
-        for(Record& r:records) if(r.used && !ended(r)) {
+        for(Record& r:records) if(r.used && !r.native_step && !ended(r)) {
             for(size_t i=0;i<r.pcb.thread_count;i++) {
                 if(!tasks::initialize_dynamic(r.threads[i],r.pcb.pid*4+i,r.pcb,entry) ||
                    !scheduler::add(r.threads[i])) return setup_failed();
@@ -275,6 +357,7 @@ int terminate(uint32_t pid)
     if(!r) return NOT_FOUND;
     if(ended(*r)) return CLOSED;
     r->stop=true; r->pcb.exit_code=-9;
+    if (r->native_step) { native_close(pid); return OK; }
     if(!r->admitted) {
         r->pcb.state=tasks::ProcessState::Killed;
         r->pcb.finished_tick=pit_ticks();
@@ -290,4 +373,23 @@ int terminate(uint32_t pid)
     irq_restore(flags);
     return OK;
 }
+}
+
+extern "C" int process_summary_at(size_t slot, struct process_summary* out)
+{
+    return processes::summary_at(slot, out);
+}
+
+
+extern "C" uint32_t process_native_create(const char* name, void (*step)(void*), void* context)
+{
+    return processes::native_create(name, step, context);
+}
+extern "C" int process_native_turn(uint32_t pid)
+{
+    return processes::native_turn(pid);
+}
+extern "C" void process_native_close(uint32_t pid)
+{
+    processes::native_close(pid);
 }

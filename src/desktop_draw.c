@@ -8,7 +8,7 @@ void surface_fill(struct surface s, int x, int y, int w, int h, uint32_t color)
     if (y < 0) y = 0;
     for (int row = y; row < bottom; row++)
         for (int col = x; col < right; col++)
-            s.pixels[row * s.width + col] = color;
+            s.pixels[row * s.stride + col] = color;
 }
 
 void surface_disc(struct surface s, int x, int y, int radius, uint32_t color)
@@ -19,7 +19,7 @@ void surface_disc(struct surface s, int x, int y, int radius, uint32_t color)
         for (int dx = -radius; dx <= radius; dx++) {
             int col = x + dx;
             if (col >= 0 && col < s.width && dx * dx + dy * dy <= radius * radius)
-                s.pixels[row * s.width + col] = color;
+                s.pixels[row * s.stride + col] = color;
         }
     }
 }
@@ -32,7 +32,26 @@ void surface_blit(struct surface dst, int x, int y, struct surface src)
         for (int col = 0; col < src.width; col++) {
             int dx = col + x;
             if (dx >= 0 && dx < dst.width)
-                dst.pixels[dy * dst.width + dx] = src.pixels[row * src.width + col];
+                dst.pixels[dy * dst.stride + dx] = src.pixels[row * src.stride + col];
+        }
+    }
+}
+
+void surface_blit_scaled(struct surface dst, int x, int y, struct surface src, int scale)
+{
+    if (scale <= 1) { surface_blit(dst, x, y, src); return; }
+    /* El compositor centra el contenido y asegura que entra en la vista. */
+    for (int row = 0; row < src.height; row++) {
+        const uint32_t* from = src.pixels + row * src.stride;
+        for (int line = 0; line < scale; line++) {
+            int dy = y + row * scale + line;
+            if (dy < 0 || dy >= dst.height) continue;
+            uint32_t* to = dst.pixels + dy * dst.stride;
+            for (int col = 0; col < src.width; col++)
+                for (int pixel = 0; pixel < scale; pixel++) {
+                    int dx = x + col * scale + pixel;
+                    if (dx >= 0 && dx < dst.width) to[dx] = from[col];
+                }
         }
     }
 }

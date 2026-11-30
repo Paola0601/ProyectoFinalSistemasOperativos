@@ -42,7 +42,22 @@ static uint32_t boot_mbi;
 
 static void cmd_help(const char* arg)
 {
-    (void)arg;
+    if (!strcmp(arg, "procesos")) {
+        console_line("spawn counter 5: prepara un proceso y asigna su PID.");
+        console_line("ps: muestra los PID. start: ejecuta los preparados.");
+        console_line("top: ejecuta y muestra el monitor. wait PID: muestra la salida.");
+        console_line("start snake / brick / flap: abre una ventana de juego.");
+        return;
+    }
+    if (!strcmp(arg, "archivos")) {
+        console_line("ls: lista archivos y carpetas. mkdir ruta: crea una carpeta.");
+        console_line("touch ruta: crea un archivo. write ruta texto: lo reemplaza.");
+        console_line("cat ruta: muestra su texto. syncfs: guarda en disco.");
+        console_line("Ejemplo: mkdir notas; luego touch notas/clase.txt");
+        return;
+    }
+    if (*arg) { console_line("Uso: help [procesos|archivos]"); return; }
+    console_line("Temas: help procesos | help archivos");
     console_line("Comandos disponibles:");
     for (size_t i = 0; i < shell_command_count(); i++) {
         const struct shell_command* entry = shell_command_at(i);
@@ -91,7 +106,12 @@ static void cmd_meminfo(const char* arg)
     memory_map_print(boot_mbi);
 }
 
-static void shell_execute(char* cmdline)
+static const char* const window_commands[] = {
+    "echo", "clear", "info", "history", "ls", "mkdir", "touch", "write", "append", "cat", "rm",
+    "fsinfo", "syncfs", "ps", "apps", "spawn", "ticks", "framesinfo", "paginginfo"
+};
+
+static void shell_execute(char* cmdline, int in_window)
 {
     char* cmd = cmdline;
     while ((*cmd == ' ' || *cmd == '\t')) {
@@ -113,6 +133,25 @@ static void shell_execute(char* cmdline)
         }
     }
 
+    if (in_window && !(strcmp(cmd, "start") == 0 && desktop_game_name(arg))) {
+        if (strcmp(cmd, "help") == 0) {
+            if (*arg) { cmd_help(arg); return; }
+            console_line("Comandos de la ventana:");
+            for (size_t i = 0; i < sizeof(window_commands) / sizeof(*window_commands); i++) {
+                console_write(window_commands[i]);
+                console_putc(i % 4 == 3 ? '\n' : ' ');
+            }
+            console_line("\nstart brick | snake | flap\nPara run/start de consola, sal con Esc.");
+            return;
+        }
+        int allowed = 0;
+        for (size_t i = 0; i < sizeof(window_commands) / sizeof(*window_commands); i++)
+            if (strcmp(cmd, window_commands[i]) == 0) allowed = 1;
+        if (!allowed) {
+            console_line("Usa help para ver los comandos de esta ventana.");
+            return;
+        }
+    }
     for (size_t i = 0; i < shell_command_count(); i++) {
         const struct shell_command* entry = shell_command_at(i);
         if (strcmp(cmd, entry->name) == 0) {
@@ -123,6 +162,12 @@ static void shell_execute(char* cmdline)
     console_write("Comando no reconocido: ");
     console_line(cmd);
     console_line("Escribe 'help' para ver los comandos disponibles.");
+}
+
+void shell_window_execute(char* command)
+{
+    remember(command);
+    shell_execute(command, 1);
 }
 
 static int console_key(void)
@@ -237,7 +282,7 @@ void shell_run(uint32_t mbi)
     for (;;) {
         if (shell_read_line()) {
             remember(line);
-            shell_execute(line);
+            shell_execute(line, 0);
         }
     }
 }

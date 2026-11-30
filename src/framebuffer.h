@@ -6,7 +6,7 @@
 #define FB_HEIGHT 480
 struct surface {
     uint32_t *pixels;
-    int width, height;
+    int width, height, stride;
 };
 int fb_init(uint32_t mbi);
 int fb_ready(void);
@@ -16,5 +16,6 @@ void surface_fill(struct surface s, int x, int y, int w, int h, uint32_t color);
 void surface_disc(struct surface s, int x, int y, int radius, uint32_t color);
 void surface_text(struct surface s, int x, int y, const char *text, int scale, uint32_t color);
 void surface_blit(struct surface dst, int x, int y, struct surface src);
+void surface_blit_scaled(struct surface dst, int x, int y, struct surface src, int scale);
 void fb_terminal_cell(int row, int col, uint16_t entry);
 #endif

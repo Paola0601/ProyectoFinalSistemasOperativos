@@ -1,0 +1,461 @@
+#include "desktop_tools.h"
+#include "console.h"
+#include "process.h"
+#include "ramfs.h"
+#include "ramfs_disk.h"
+#include "keyboard.h"
+#include "string.h"
+
+#define TEXT 0xe7e8df
+#define AQUA 0x86dbc3
+#define DIM 0xa9bdce
+
+#define TERM_CELL_WIDTH 6
+#define TERM_CELL_HEIGHT 10
+#define TERM_PADDING 4
+#define TERM_MAX_COLUMNS (FB_WIDTH / TERM_CELL_WIDTH)
+
+void terminal_scroll(struct desktop_terminal* term, int rows)
+{
+    int next = (int)term->view_offset + rows;
+    int limit = term->scroll_limit;
+    if (next < 0) next = 0;
+    if (next > limit) next = limit;
+    term->view_offset = next;
+}
+
+static void term_put(void* context, char c)
+{
+    struct desktop_terminal* term = context;
+    if (c == '\t') c = ' ';
+    if (c != '\n' && (c < 32 || c > 126)) return;
+    if (term->output_size == TERM_SCROLLBACK_BYTES) {
+        term->output_start = (term->output_start + 1) % TERM_SCROLLBACK_BYTES;
+        term->output_size--;
+    }
+    unsigned end = (term->output_start + term->output_size) % TERM_SCROLLBACK_BYTES;
+    term->output[end] = c;
+    term->output_size++;
+}
+
+static void term_clear(void* context)
+{
+    struct desktop_terminal* term = context;
+    term->output_start = term->output_size = 0;
+    term->view_offset = term->scroll_limit = 0;
+}
+
+void terminal_key(struct desktop_terminal* term, int key)
+{
+    int page = term->page_rows > 1 ? (int)term->page_rows - 1 : 1;
+    if (key == KEY_PAGE_UP) { terminal_scroll(term, page); return; }
+    if (key == KEY_PAGE_DOWN) { terminal_scroll(term, -page); return; }
+    if (key == KEY_UP || key == KEY_SCROLL_UP) { terminal_scroll(term, 1); return; }
+    if (key == KEY_DOWN || key == KEY_SCROLL_DOWN) { terminal_scroll(term, -1); return; }
+    if (key == KEY_END) { term->view_offset = 0; return; }
+    if (key == '\n' || key == '\b' || (key >= 32 && key <= 126)) term->view_offset = 0;
+
+    if (key == '\n') {
+        term->input[term->length] = 0;
+        if (term->overflow) {
+            const char* error = "Orden demasiado larga.\n";
+            while (*error) term_put(term, *error++);
+        } else {
+            term_put(term, '>'); term_put(term, ' ');
+            for (unsigned i = 0; i < term->length; i++) term_put(term, term->input[i]);
+            term_put(term, '\n');
+            console_capture(term_put, term_clear, term);
+            shell_window_execute(term->input);
+            console_capture(0, 0, 0);
+        }
+        term->input[0] = 0;
+        term->length = 0;
+        term->overflow = 0;
+        return;
+    }
+    if (term->overflow) return;
+    if (key == '\b') {
+        if (term->length) term->input[--term->length] = 0;
+        return;
+    }
+    if (key < 32 || key > 126) return;
+    if (term->length == SHELL_MAX_LINE - 1) {
+        term->overflow = 1;
+        return;
+    }
+    term->input[term->length++] = (char)key;
+    term->input[term->length] = 0;
+}
+
+struct output_cursor {
+    unsigned offset;
+    int finished;
+};
+
+static char term_byte(const struct desktop_terminal* term, unsigned offset)
+{
+    return term->output[(term->output_start + offset) % TERM_SCROLLBACK_BYTES];
+}
+
+/* El historial guarda saltos reales. Las lineas visuales dependen del ancho
+   actual; leer al redimensionar nunca altera la salida almacenada. */
+static int next_output_line(const struct desktop_terminal* term, unsigned columns,
+                            struct output_cursor* cursor, char* text)
+{
+    if (cursor->finished) return 0;
+    unsigned length = 0;
+    while (cursor->offset < term->output_size && length < columns) {
+        char c = term_byte(term, cursor->offset);
+        if (c == '\n') break;
+        if (text) text[length] = c;
+        length++;
+        cursor->offset++;
+    }
+    if (cursor->offset == term->output_size) cursor->finished = 1;
+    else if (term_byte(term, cursor->offset) == '\n') cursor->offset++;
+    if (text) text[length] = 0;
+    return 1;
+}
+
+void terminal_draw(struct desktop_terminal* term, struct surface surface)
+{
+    surface_fill(surface, 0, 0, surface.width, surface.height, 0x0a0e14);
+    unsigned columns = (surface.width - 2 * TERM_PADDING) / TERM_CELL_WIDTH;
+    unsigned page = (surface.height - 16) / TERM_CELL_HEIGHT;
+    term->page_rows = page;
+    struct output_cursor cursor = {0};
+    unsigned total = 0;
+    while (next_output_line(term, columns, &cursor, 0)) total++;
+    unsigned limit = total > page ? total - page : 0;
+    term->scroll_limit = limit;
+    if (term->view_offset > limit) term->view_offset = limit;
+
+    if (!term->output_size)
+        surface_text(surface, TERM_PADDING, 6, "help: comandos disponibles", 1, DIM);
+    else {
+        unsigned first = limit - term->view_offset;
+        unsigned end = total - term->view_offset;
+        char line[TERM_MAX_COLUMNS + 1];
+        cursor = (struct output_cursor){0};
+        for (unsigned i = 0; i < end; i++) {
+            next_output_line(term, columns, &cursor, i < first ? 0 : line);
+            if (i >= first)
+                surface_text(surface, TERM_PADDING, 6 + (i - first) * TERM_CELL_HEIGHT, line, 1, TEXT);
+        }
+    }
+    int prompt_y = surface.height - TERM_CELL_HEIGHT;
+    if (limit) {
+        int rail = (int)page * TERM_CELL_HEIGHT - 5;
+        surface_fill(surface, surface.width - 2, 6, 2, rail, 0x253645);
+        int thumb = (rail - 9) * (limit - term->view_offset) / limit;
+        surface_fill(surface, surface.width - 2, 6 + thumb, 2, 9, AQUA);
+    }
+    if (surface.width >= 400) {
+        surface_fill(surface, 0, surface.height - 15, surface.width, 1, 0x253645);
+    }
+    if (term->view_offset) {
+        surface_text(surface, TERM_PADDING, prompt_y, "Salida anterior | Fin", 1, AQUA);
+        return;
+    }
+    unsigned input_columns = columns - 3;
+    unsigned offset = term->length > input_columns ? term->length - input_columns : 0;
+    surface_text(surface, TERM_PADDING, prompt_y, "> ", 1, AQUA);
+    surface_text(surface, TERM_PADDING + 2 * TERM_CELL_WIDTH, prompt_y,
+                 term->input + offset, 1, TEXT);
+}
+
+#define RECENT_MAX 5
+static char recent_paths[RECENT_MAX][RAMFS_NAME_MAX + 1];
+
+void browser_remember(const char* path)
+{
+    unsigned last = RECENT_MAX - 1;
+    for (unsigned i = 0; i < RECENT_MAX; i++)
+        if (!strcmp(recent_paths[i], path)) { last = i; break; }
+    for (unsigned i = last; i > 0; i--)
+        memcpy(recent_paths[i], recent_paths[i - 1], sizeof(recent_paths[i]));
+    memcpy(recent_paths[0], path, strlen(path) + 1);
+}
+
+int browser_file_at(const struct desktop_browser* browser, int row, struct ramfs_info* info)
+{
+    size_t length = strlen(browser->path);
+    if (browser->recent) {
+        for (unsigned i = 0; i < RECENT_MAX && recent_paths[i][0]; i++) {
+            for (size_t slot = 0; slot < RAMFS_MAX_FILES; slot++) {
+                if (ramfs_stat(slot, info) != RAMFS_OK || info->directory ||
+                    strcmp(info->name, recent_paths[i])) continue;
+                if (row-- == 0) return 1;
+                break;
+            }
+        }
+        return 0;
+    }
+    for (size_t slot = 0; slot < RAMFS_MAX_FILES; slot++) {
+        if (ramfs_stat(slot, info) != RAMFS_OK ||
+            ramfs_parent_length(info->name) != length ||
+            memcmp(info->name, browser->path, length)) continue;
+        if (row-- == 0) return 1;
+    }
+    return 0;
+}
+
+int browser_count(const struct desktop_browser* browser)
+{
+    int count = 0;
+    struct ramfs_info info;
+    while (browser_file_at(browser, count, &info)) count++;
+    return count;
+}
+
+static int browser_top(int selected, int visible)
+{
+    return selected < visible ? 0 : selected - visible + 1;
+}
+
+static void browser_action(struct desktop_browser* browser, int button)
+{
+    browser->status = 0;
+    if (button == 2) {
+        browser->recent = !browser->recent;
+        browser->selected = 0;
+    } else {
+        browser->recent = 0;
+        browser->mode = button == 0 ? NEW_NOTE : NEW_FOLDER;
+        browser->name[0] = 0;
+    }
+}
+
+static void browser_create(struct desktop_browser* browser)
+{
+    char path[RAMFS_NAME_MAX + 1];
+    size_t parent = strlen(browser->path), length = strlen(browser->name);
+    if (!length || (parent && parent + 1 + length > RAMFS_NAME_MAX)) {
+        browser->status = "Nombre vacio o ruta larga";
+        return;
+    }
+    memcpy(path, browser->path, parent);
+    if (parent) path[parent++] = '/';
+    memcpy(path + parent, browser->name, length + 1);
+    int result = browser->mode == NEW_NOTE ? ramfs_create(path) : ramfs_mkdir(path);
+    if (result != RAMFS_OK) {
+        browser->status = result == RAMFS_EXISTS ? "El nombre ya existe" :
+            result == RAMFS_FULL ? "RAMFS lleno" : "Nombre o ruta invalida";
+        return;
+    }
+    browser->mode = BROWSE;
+    browser->selected = browser_count(browser) - 1;
+    browser->status = "Creado en RAMFS";
+    if (ramfs_disk_available())
+        browser->status = ramfs_disk_sync() ? "Guardado en disco" : "Solo RAM: fallo el disco";
+}
+
+void browser_key(struct desktop_browser* browser, int key)
+{
+    if (browser->mode == BROWSE) {
+        if (key == KEY_UP && browser->selected > 0) browser->selected--;
+        if (key == KEY_DOWN && browser->selected + 1 < browser_count(browser)) browser->selected++;
+        if (key == '\b') {
+            if (browser->recent) browser->recent = 0;
+            else browser->path[ramfs_parent_length(browser->path)] = 0;
+            browser->selected = 0;
+            browser->status = 0;
+        }
+        return;
+    }
+    size_t length = strlen(browser->name);
+    if (key == '\n') browser_create(browser);
+    else if (key == '\b' && length) browser->name[length - 1] = 0;
+    else if (key > 32 && key < 127 && key != '/' && length < RAMFS_NAME_MAX) {
+        browser->name[length++] = (char)key;
+        browser->name[length] = 0;
+    }
+}
+
+#define EXP_SIDEBAR 132
+#define EXP_ROW 114
+#define EXP_ROW_HEIGHT 17
+#define EXP_FOOTER 23
+
+static int wide_rows(int height)
+{
+    return (height - EXP_FOOTER - EXP_ROW) / EXP_ROW_HEIGHT;
+}
+
+static void browser_root(struct desktop_browser* browser)
+{
+    browser->path[0] = 0;
+    browser->selected = browser->recent = 0;
+    browser->status = 0;
+}
+
+int browser_click(struct desktop_browser* browser, int width, int height, int x, int y)
+{
+    if (browser->mode != BROWSE) return -1;
+    if (width < 400) {
+        if (y >= 108 && y < 122)
+            browser_action(browser, x < 54 ? 0 : x < 118 ? 1 : 2);
+        else if (y >= 15 && y < 15 + FILE_ROWS * 10)
+            return browser_top(browser->selected, FILE_ROWS) + (y - 15) / 10;
+        return -1;
+    }
+    if (x < EXP_SIDEBAR) {
+        if (y >= 70 && y < 94) browser_root(browser);
+        else if (y >= 100 && y < 124) browser_action(browser, 2);
+        else if (y >= 130 && y < 154) browser_key(browser, '\b');
+        return -1;
+    }
+    if (y >= 61 && y < 86) {
+        if (x >= 146 && x < 236) browser_action(browser, 0);
+        else if (x >= 248 && x < 358) browser_action(browser, 1);
+        return -1;
+    }
+    int visible = wide_rows(height);
+    if (y >= EXP_ROW && y < EXP_ROW + visible * EXP_ROW_HEIGHT)
+        return browser_top(browser->selected, visible) + (y - EXP_ROW) / EXP_ROW_HEIGHT;
+    return -1;
+}
+
+static void draw_number(struct surface surface, int x, int y, uint32_t number);
+
+static void explorer_button(struct surface surface, int x, int y, int width,
+                            int active, const char* label)
+{
+    surface_fill(surface, x, y, width, 24, active ? 0x21535e : 0x253849);
+    surface_text(surface, x + 9, y + 9, label, 1, TEXT);
+}
+
+static void entry_icon(struct surface surface, int x, int y, int directory)
+{
+    uint32_t color = directory ? 0xe8b96c : 0x82bddd;
+    surface_fill(surface, x, y + 2, 9, 7, color);
+    if (directory) surface_fill(surface, x, y, 4, 2, color);
+    else {
+        surface_fill(surface, x + 2, y + 4, 5, 1, 0x345572);
+        surface_fill(surface, x + 2, y + 6, 4, 1, 0x345572);
+    }
+}
+
+static void browser_wide(const struct desktop_browser* browser, struct surface surface)
+{
+    int w = surface.width, h = surface.height;
+    surface_fill(surface, 0, 0, w, h, 0x18222f);
+    surface_fill(surface, 0, 0, w, 52, 0x223a49);
+    surface_text(surface, 16, 10, "EXPLORADOR", 2, TEXT);
+    surface_text(surface, 16, 34, "RAMFS /", 1, AQUA);
+    surface_text(surface, 68, 34, browser->recent ? "Recientes" :
+        (*browser->path ? browser->path : "Raiz"), 1, TEXT);
+    surface_fill(surface, 0, 52, EXP_SIDEBAR, h - 52, 0x1a2c39);
+    surface_fill(surface, EXP_SIDEBAR - 1, 52, 1, h - 52, 0x365364);
+    explorer_button(surface, 10, 70, 110, !browser->recent && !*browser->path, "Raiz");
+    explorer_button(surface, 10, 100, 110, browser->recent, "Recientes");
+    explorer_button(surface, 10, 130, 110, 0, "Subir un nivel");
+    if (browser->mode != BROWSE) {
+        surface_text(surface, 149, 78,
+            browser->mode == NEW_NOTE ? "Nueva nota" : "Nueva carpeta", 2, TEXT);
+        surface_fill(surface, 146, 106, w - 168, 28, 0x263d51);
+        surface_text(surface, 156, 113, browser->name, 2, TEXT);
+        surface_text(surface, 148, 153, "Enter crea  /  Esc cancela", 1, DIM);
+    } else {
+        explorer_button(surface, 146, 61, 90, 0, "+ Nueva nota");
+        explorer_button(surface, 248, 61, 110, 0, "+ Carpeta");
+        surface_fill(surface, EXP_SIDEBAR, 94, w - EXP_SIDEBAR, 19, 0x283c4d);
+        surface_text(surface, 160, 100, "Nombre", 1, AQUA);
+        surface_text(surface, w - 154, 100, "Tipo", 1, AQUA);
+        surface_text(surface, w - 56, 100, "Bytes", 1, AQUA);
+        int visible = wide_rows(h), row = browser_top(browser->selected, visible);
+        struct ramfs_info info;
+        for (int i = 0; i < visible && browser_file_at(browser, row + i, &info); i++) {
+            int y = EXP_ROW + i * EXP_ROW_HEIGHT;
+            uint32_t background = row + i == browser->selected ? 0x28556a :
+                (i % 2 ? 0x1b2937 : 0x18222f);
+            surface_fill(surface, EXP_SIDEBAR, y, w - EXP_SIDEBAR, EXP_ROW_HEIGHT, background);
+            entry_icon(surface, 146, y + 3, info.directory);
+            const char* name = browser->recent ? info.name :
+                info.name + (*browser->path ? strlen(browser->path) + 1 : 0);
+            surface_text(surface, 160, y + 5, name, 1, TEXT);
+            surface_text(surface, w - 154, y + 5, info.directory ? "Carpeta" : "Archivo", 1, DIM);
+            if (!info.directory) draw_number(surface, w - 56, y + 5, info.size);
+            else surface_text(surface, w - 56, y + 5, "-", 1, DIM);
+        }
+        if (!browser_count(browser)) surface_text(surface, 148, 125, "No hay archivos", 1, DIM);
+    }
+    surface_fill(surface, 0, h - EXP_FOOTER, w, EXP_FOOTER, 0x243648);
+    draw_number(surface, 14, h - 15, browser_count(browser));
+    surface_text(surface, 35, h - 15, "entradas", 1, TEXT);
+    surface_text(surface, 146, h - 15,
+        browser->status ? browser->status : "Clic o Enter abre  /  Retroceso sube", 1, DIM);
+}
+
+void browser_draw(const struct desktop_browser* browser, struct surface surface)
+{
+    if (surface.width >= 400) { browser_wide(browser, surface); return; }
+    surface_fill(surface, 0, 0, surface.width, surface.height, 0x18222f);
+    if (browser->mode != BROWSE) {
+        surface_text(surface, 4, 8,
+            browser->mode == NEW_NOTE ? "Nombre de la nota (ej. a.txt)" : "Nombre de la carpeta", 1, AQUA);
+        surface_fill(surface, 2, 21, surface.width - 4, 14, 0x263d51);
+        surface_text(surface, 4, 25, browser->name, 1, TEXT);
+        surface_text(surface, 4, 46, "Enter crea / Esc cancela", 1, DIM);
+    } else {
+        surface_fill(surface, 0, 0, surface.width, 14, 0x223a49);
+        surface_text(surface, 4, 4,
+            browser->recent ? "Archivos recientes" : *browser->path ? browser->path : "RAMFS / raiz", 1, AQUA);
+        int row = browser_top(browser->selected, FILE_ROWS);
+        struct ramfs_info info;
+        for (int i = 0; i < FILE_ROWS && browser_file_at(browser, row+i, &info); i++) {
+            if (row+i == browser->selected) surface_fill(surface, 1, 15+i*10, surface.width-2, 10, 0x28556a);
+            const char* name = info.name;
+            if (!browser->recent && *browser->path) name += strlen(browser->path) + 1;
+            entry_icon(surface, 4, 15+i*10, info.directory);
+            surface_text(surface, 18, 16+i*10, name, 1, TEXT);
+        }
+        if (!browser_count(browser)) surface_text(surface, 4, 20, "No hay archivos", 1, DIM);
+        surface_fill(surface, 2, 108, 50, 14, 0x284654);
+        surface_fill(surface, 55, 108, 60, 14, 0x284654);
+        surface_fill(surface, 119, 108, 67, 14, 0x284654);
+        surface_text(surface, 7, 112, "Nueva", 1, TEXT);
+        surface_text(surface, 61, 112, "Carpeta", 1, TEXT);
+        surface_text(surface, 124, 112, "Recientes", 1, TEXT);
+    }
+    surface_text(surface, 4, 126, browser->status ? browser->status : "Retroceso: subir un nivel", 1, DIM);
+}
+
+static void draw_number(struct surface surface, int x, int y, uint32_t number)
+{
+    char digits[11];
+    unsigned cursor = sizeof(digits) - 1;
+    digits[cursor] = 0;
+    do {
+        digits[--cursor] = '0' + number % 10;
+        number /= 10;
+    } while (number);
+    surface_text(surface, x, y, digits + cursor, 1, TEXT);
+}
+
+void monitor_draw(struct surface surface, uint32_t brick_frames, uint32_t snake_frames, uint32_t flap_frames)
+{
+    surface_text(surface, 4, 5, "PID  PROGRAMA ESTADO    TICKS", 1, AQUA);
+    unsigned row = 0;
+    for (size_t slot = 0; slot < PROCESS_SUMMARY_SLOTS; slot++) {
+        struct process_summary p;
+        if (!process_summary_at(slot, &p)) continue;
+        int y = 16 + row++ * 10;
+        draw_number(surface, 4, y, p.pid);
+        surface_text(surface, 34, y, p.name, 1, TEXT);
+        surface_text(surface, 88, y, p.state, 1, TEXT);
+        draw_number(surface, 148, y, p.ticks);
+    }
+    if (!row) surface_text(surface, 4, 16, "Sin procesos registrados", 1, DIM);
+    surface_fill(surface, 4, 82, 180, 1, 0x284654);
+    surface_text(surface, 4, 88, "JUEGOS / CUADROS", 1, AQUA);
+    surface_text(surface, 4, 100, "BRICK", 1, TEXT);
+    surface_text(surface, 4, 112, "SNAKE", 1, TEXT);
+    if (brick_frames) draw_number(surface, 64, 100, brick_frames);
+    else surface_text(surface, 64, 100, "Cerrado", 1, DIM);
+    surface_text(surface, 4, 124, "FLAP", 1, TEXT);
+    if (flap_frames) draw_number(surface, 64, 124, flap_frames);
+    else surface_text(surface, 64, 124, "Cerrado", 1, DIM);
+    if (snake_frames) draw_number(surface, 64, 112, snake_frames);
+    else surface_text(surface, 64, 112, "Cerrado", 1, DIM);
+}

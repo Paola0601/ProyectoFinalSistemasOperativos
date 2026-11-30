@@ -1,6 +1,7 @@
 #include "process_internal.h"
 extern "C" {
 #include "console.h"
+#include "desktop.h"
 #include "shell.h"
 #include "string.h"
 }
@@ -61,6 +62,7 @@ void apps(const char* args)
     console_line("echo texto | counter N | cpu N | threads N   (N: 1..20)");
     console_line("clock segundos (1..5) | receiver mensajes (1..4)");
     console_line("sender PID texto (max 47 bytes) | script archivo");
+    console_line("start snake | start brick | start flap: abre un juego con PID.");
     console_line("spawn prepara procesos; start los ejecuta; top muestra actividad.");
 }
 void create(const char* args,bool immediately)
@@ -83,7 +85,8 @@ void run(const char* args) {create(args,true);}
 void spawn(const char* args) {create(args,false);}
 void start(const char* args)
 {
-    if(!empty(args)) {console_line("Uso: start");return;}
+    if (desktop_game_name(args)) { desktop_start_game(args); return; }
+    if(!empty(args)) {console_line("Uso: start [brick|snake|flap]");return;}
     report(processes::start(false));
 }
 void ps(const char* args)

@@ -9,6 +9,9 @@ enum class Wait { None, Timer, Message };
 struct Record {
     tasks::PCB pcb{};
     tasks::TCB threads[2];
+    void (*native_step)(void*) = nullptr;
+    void* native_context = nullptr;
+    bool native_closing = false;
     bool used = false;
     bool admitted = false;
     bool stop = false;

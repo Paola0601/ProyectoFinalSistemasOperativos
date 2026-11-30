@@ -1,4 +1,5 @@
 #include "desktop_apps.h"
+#include "ramfs_disk.h"
 #include "keyboard.h"
 #include "string.h"
 
@@ -36,6 +37,10 @@ void app_init(struct desktop_app *app, enum app_kind kind, const char *title)
         app->editor.status = read == RAMFS_OK ? "Ctrl+S guarda | RAMFS" : "Archivo nuevo | Ctrl+S";
     } else if (kind == APP_BRICK) {
         app->brick = (typeof(app->brick)){.x=80,.y=78,.dx=2,.dy=-2,.paddle=70,.bricks=0x1fffffu};
+    } else if (kind == APP_FLAP) {
+        app->flap.player_y = 60;
+        app->flap.obstacle_x = APP_WIDTH - 14;
+        app->flap.gap_y = 55;
     } else if (kind == APP_SNAKE) {
         app->snake.count = 3;
         app->snake.dx = 1;
@@ -61,7 +66,10 @@ static void editor_key(struct desktop_app *app, int key)
             }
         }
         app->dirty = result != RAMFS_OK;
-        ed->status = result == RAMFS_OK ? "Guardado en RAMFS" : "Error al guardar";
+        if (result != RAMFS_OK) ed->status = "Error al guardar";
+        else if (!ramfs_disk_available()) ed->status = "Guardado en RAMFS";
+        else if (ramfs_disk_sync()) ed->status = "Guardado en disco";
+        else ed->status = "Solo RAM: fallo el disco";
         return;
     }
     if (key == '\b' && ed->size) ed->size--;
@@ -85,6 +93,8 @@ void app_key(struct desktop_app *app, int key)
         if (key == KEY_RIGHT || key == 'd') *paddle += 9;
         if (*paddle < 4) *paddle = 4;
         if (*paddle > APP_WIDTH - 40) *paddle = APP_WIDTH - 40;
+    } else if (app->kind == APP_FLAP) {
+        if (key == ' ' || key == KEY_UP) app->flap.speed = -5;
     } else if (app->kind == APP_SNAKE) {
         typeof(app->snake) *s = &app->snake;
         if ((key == KEY_LEFT || key == 'a') && s->x[0] == s->x[1]) { s->dx = -1; s->dy = 0; }
@@ -143,9 +153,30 @@ static void snake_step(struct desktop_app *app)
     if (x == s->food_x && y == s->food_y) snake_food(app);
 }
 
+static void flap_step(struct desktop_app *app)
+{
+    typeof(app->flap)* game = &app->flap;
+    if (game->speed < 7) game->speed++;
+    game->player_y += game->speed;
+    game->obstacle_x -= 3;
+    if (game->obstacle_x < -14) {
+        game->obstacle_x = APP_WIDTH;
+        game->hops++;
+        game->gap_y = 20 + (game->hops * 23) % 65;
+    }
+    if (game->player_y < 15 || game->player_y > APP_HEIGHT - 11 ||
+        (game->obstacle_x < 53 && game->obstacle_x + 14 > 43 &&
+         (game->player_y < game->gap_y || game->player_y + 7 > game->gap_y + 38))) {
+        game->player_y = 60;
+        game->speed = 0;
+        game->obstacle_x = APP_WIDTH - 14;
+    }
+}
+
 void app_tick(struct desktop_app *app, uint32_t frame)
 {
     if (app->kind == APP_BRICK) brick_step(app);
+    if (app->kind == APP_FLAP) flap_step(app);
     if (app->kind == APP_SNAKE && frame % 5 == 0) snake_step(app);
 }
 
@@ -188,6 +219,13 @@ void app_draw(struct desktop_app *app, struct surface s)
             }
         surface_fill(s, b->paddle, 118, 36, 4, 0xe66b51);
         surface_fill(s, b->x, b->y, 4, 4, WHITE);
+    } else if (app->kind == APP_FLAP) {
+        typeof(app->flap)* game = &app->flap;
+        surface_text(s, 8, 4, "FLAP | ESPACIO / ARRIBA", 1, 0x9fbbd6);
+        surface_fill(s, game->obstacle_x, 16, 14, game->gap_y - 16, 0x55ba8c);
+        surface_fill(s, game->obstacle_x, game->gap_y + 38, 14,
+                     APP_HEIGHT - game->gap_y - 38, 0x55ba8c);
+        surface_fill(s, 43, game->player_y, 9, 7, 0xe7ba71);
     } else if (app->kind == APP_SNAKE) {
         typeof(app->snake) *a = &app->snake;
         surface_text(s, 8, 4, "SNAKE  |  WASD", 1, 0x9fbbd6);
