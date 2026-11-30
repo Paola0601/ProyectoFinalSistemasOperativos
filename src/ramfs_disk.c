@@ -1,0 +1,236 @@
+/* Almacen dedicado de RAMFS en el unidad secundaria del bus IDE primario. */
+#include "ramfs_disk.h"
+#include "ramfs.h"
+#include "console.h"
+#include "io.h"
+#include "string.h"
+
+enum {
+    ATA_DATA = 0x1f0, ATA_COUNT = 0x1f2, ATA_LBA0 = 0x1f3,
+    ATA_LBA1 = 0x1f4, ATA_LBA2 = 0x1f5, ATA_DEVICE = 0x1f6,
+    ATA_STATUS = 0x1f7, ATA_ALT = 0x3f6,
+    ATA_READ = 0x20, ATA_WRITE = 0x30, ATA_FLUSH = 0xe7,
+    ATA_BUSY = 0x80, ATA_FAULT = 0x20, ATA_DRQ = 8, ATA_ERROR = 1,
+    SECTOR = 512, CHECKPOINT_SECTORS = 10
+};
+#define CHECKPOINT_MAGIC 0x53464d52u
+#define DIRECTORY_SIZE 0xffffu
+
+struct saved_file {
+    char name[RAMFS_NAME_MAX + 1];
+    uint16_t size;
+    uint8_t data[RAMFS_DATA_MAX];
+};
+struct checkpoint_header {
+    uint32_t magic, generation, crc;
+};
+union checkpoint {
+    uint8_t bytes[CHECKPOINT_SECTORS * SECTOR];
+    struct saved_file files[RAMFS_MAX_FILES];
+};
+_Static_assert(sizeof(struct saved_file) == 290, "Formato de archivo inesperado");
+_Static_assert(sizeof(union checkpoint) == CHECKPOINT_SECTORS * SECTOR, "Formato de disco inesperado");
+
+static const char disk_signature[] = "MINIOS-RAMFS-IMAGE-V1";
+static uint8_t sector[SECTOR];
+static union checkpoint checkpoints[2];
+static unsigned active;
+static uint32_t generation;
+static int available, restored;
+
+static uint16_t read_word(void)
+{
+    uint16_t word;
+    __asm__ volatile ("inw %w1, %0" : "=a"(word) : "Nd"((uint16_t)ATA_DATA));
+    return word;
+}
+
+static void write_word(uint16_t word)
+{
+    __asm__ volatile ("outw %0, %w1" : : "a"(word), "Nd"((uint16_t)ATA_DATA));
+}
+
+static void ata_delay(void)
+{
+    for (unsigned i = 0; i < 4; i++) (void)inb(ATA_ALT);
+}
+
+static int ata_wait(int data_ready, int check_error)
+{
+    for (unsigned i = 0; i < 150000; i++) {
+        uint8_t state = inb(ATA_STATUS);
+        if (state == 0 || state == 0xff) return 0;
+        if (state & ATA_BUSY) continue;
+        if (check_error && (state & (ATA_FAULT | ATA_ERROR))) return 0;
+        if (((state & ATA_DRQ) != 0) == data_ready) return 1;
+    }
+    return 0;
+}
+
+static int ata_begin(unsigned lba, uint8_t command)
+{
+    /* Seleccion fija: unidad 1 en el bus primario, nunca el disco maestro. */
+    outb(ATA_DEVICE, 0xf0);
+    ata_delay();
+    if (!ata_wait(0, 0)) return 0;
+    if (command != ATA_FLUSH) {
+        outb(ATA_COUNT, 1);
+        outb(ATA_LBA0, (uint8_t)lba);
+        outb(ATA_LBA1, 0);
+        outb(ATA_LBA2, 0);
+    }
+    outb(ATA_STATUS, command);
+    ata_delay();
+    return 1;
+}
+
+static int read_sector(unsigned lba, uint8_t* data)
+{
+    if (!ata_begin(lba, ATA_READ) || !ata_wait(1, 1)) return 0;
+    for (unsigned i = 0; i < SECTOR; i += 2) {
+        uint16_t word = read_word();
+        data[i] = (uint8_t)word;
+        data[i + 1] = (uint8_t)(word >> 8);
+    }
+    ata_delay();
+    return ata_wait(0, 1);
+}
+
+static int write_sector(unsigned lba, const uint8_t* data)
+{
+    if (!ata_begin(lba, ATA_WRITE) || !ata_wait(1, 1)) return 0;
+    for (unsigned i = 0; i < SECTOR; i += 2)
+        write_word((uint16_t)(data[i] | (uint16_t)data[i + 1] << 8));
+    ata_delay();
+    return ata_wait(0, 1);
+}
+
+static int ata_flush(void) { return ata_begin(0, ATA_FLUSH) && ata_wait(0, 1); }
+static unsigned slot_lba(unsigned slot) { return 1 + slot * (CHECKPOINT_SECTORS + 1); }
+
+static uint32_t checksum(const union checkpoint* saved, uint32_t version)
+{
+    uint32_t crc = ~version;
+    for (size_t i = 0; i < sizeof(saved->bytes); i++) {
+        crc ^= saved->bytes[i];
+        for (unsigned bit = 0; bit < 8; bit++)
+            crc = (crc >> 1) ^ ((crc & 1) ? 0xedb88320u : 0u);
+    }
+    return ~crc;
+}
+
+static int signed_disk(void)
+{
+    return read_sector(0, sector) &&
+        memcmp(sector, disk_signature, sizeof(disk_signature)) == 0;
+}
+
+static int valid_files(const union checkpoint* saved)
+{
+    /* Primero validar todos los nombres para comparar cadenas acotadas. */
+    for (unsigned i = 0; i < RAMFS_MAX_FILES; i++) {
+        const struct saved_file* file = &saved->files[i];
+        if (!file->name[0]) continue;
+        if (!ramfs_name_valid(file->name) ||
+            (file->size > RAMFS_DATA_MAX && file->size != DIRECTORY_SIZE)) return 0;
+    }
+    for (unsigned i = 0; i < RAMFS_MAX_FILES; i++) {
+        const struct saved_file* file = &saved->files[i];
+        if (!file->name[0]) continue;
+        size_t parent = ramfs_parent_length(file->name);
+        int have_parent = !parent;
+        for (unsigned n = 0; n < RAMFS_MAX_FILES; n++) {
+            const struct saved_file* other = &saved->files[n];
+            if (n < i && !strcmp(file->name, other->name)) return 0;
+            if (parent && other->size == DIRECTORY_SIZE && other->name[parent] == 0 &&
+                !memcmp(file->name, other->name, parent)) have_parent = 1;
+        }
+        if (!have_parent) return 0;
+    }
+    return 1;
+}
+static int read_checkpoint(unsigned slot, uint32_t* version)
+{
+    unsigned lba = slot_lba(slot);
+    struct checkpoint_header header;
+    if (!read_sector(lba, sector)) return 0;
+    memcpy(&header, sector, sizeof(header));
+    if (header.magic != CHECKPOINT_MAGIC) return 0;
+    union checkpoint* saved = &checkpoints[slot];
+    for (unsigned i = 0; i < CHECKPOINT_SECTORS; i++)
+        if (!read_sector(lba + 1 + i, saved->bytes + i * SECTOR)) return 0;
+    if (header.crc != checksum(saved, header.generation) || !valid_files(saved)) return 0;
+    *version = header.generation;
+    return 1;
+}
+
+void ramfs_disk_load(void)
+{
+    if (!signed_disk()) return;
+    available = 1;
+    uint32_t a = 0, b = 0;
+    int have_a = read_checkpoint(0, &a);
+    int have_b = read_checkpoint(1, &b);
+    if (!have_a && !have_b) return;
+    active = have_b && (!have_a || (int32_t)(b - a) > 0);
+    generation = active ? b : a;
+    /* La longitud del padre siempre es menor que la del hijo.
+       Restaurar en ese orden funciona incluso tras reutilizar slots. */
+    for (size_t length = 1; length <= RAMFS_NAME_MAX; length++)
+        for (unsigned i = 0; i < RAMFS_MAX_FILES; i++) {
+            const struct saved_file* file = &checkpoints[active].files[i];
+            if (file->size == DIRECTORY_SIZE && strlen(file->name) == length)
+                ramfs_mkdir(file->name);
+        }
+    for (unsigned i = 0; i < RAMFS_MAX_FILES; i++) {
+        const struct saved_file* file = &checkpoints[active].files[i];
+        if (file->name[0] && file->size != DIRECTORY_SIZE &&
+            ramfs_create(file->name) == RAMFS_OK)
+            ramfs_write(file->name, file->data, file->size);
+    }
+    restored = 1;
+}
+
+int ramfs_disk_available(void) { return available; }
+int ramfs_disk_restored(void) { return restored; }
+
+int ramfs_disk_sync(void)
+{
+    if (!available || !signed_disk()) return 0;
+    unsigned next = active ^ 1;
+    unsigned lba = slot_lba(next);
+    union checkpoint* saved = &checkpoints[next];
+    memset(saved, 0, sizeof(*saved));
+    for (size_t i = 0; i < RAMFS_MAX_FILES; i++) {
+        struct ramfs_info info;
+        if (ramfs_stat(i, &info) != RAMFS_OK) continue;
+        struct saved_file* file = &saved->files[i];
+        memcpy(file->name, info.name, sizeof(file->name));
+        if (info.directory) file->size = DIRECTORY_SIZE;
+        else {
+            size_t size;
+            if (ramfs_read(info.name, file->data, sizeof(file->data), &size) != RAMFS_OK) return 0;
+            file->size = (uint16_t)size;
+        }
+    }
+    /* Datos primero. El encabezado se hace visible despues de vaciar la cache. */
+    for (unsigned i = 0; i < CHECKPOINT_SECTORS; i++)
+        if (!write_sector(lba + 1 + i, saved->bytes + i * SECTOR)) return 0;
+    if (!ata_flush()) return 0;
+    uint32_t version = generation + 1;
+    struct checkpoint_header header = {CHECKPOINT_MAGIC, version, checksum(saved, version)};
+    memset(sector, 0, sizeof(sector));
+    memcpy(sector, &header, sizeof(header));
+    if (!write_sector(lba, sector) || !ata_flush()) return 0;
+    active = next;
+    generation = version;
+    return 1;
+}
+
+void ramfs_disk_command(const char* args)
+{
+    if (*args) { console_line("Uso: syncfs"); return; }
+    if (!ramfs_disk_available()) { console_line("ERROR: disco de miniOS no disponible."); return; }
+    if (!ramfs_disk_sync()) { console_line("ERROR: fallo al guardar; los archivos siguen en RAM."); return; }
+    console_line("OK: archivos guardados en disco.");
+}

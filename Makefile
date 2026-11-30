@@ -11,6 +11,8 @@ SRC     := src
 ISODIR  := $(BUILD)/iso
 KERNEL  := $(BUILD)/kernel.elf
 ISO     := $(BUILD)/miniOS.iso
+RAMFS_IMAGE ?= .minios-data.img
+RAMFS_DRIVE = -drive "file=$(RAMFS_IMAGE),format=raw,if=ide,index=1,werror=report" -boot order=d
 
 KERNEL_FLAGS := -m32 -O2 -Wall -Wextra \
            -ffreestanding -fno-pic -fno-pie -fno-stack-protector \
@@ -138,11 +140,15 @@ $(ISO): $(KERNEL) boot/grub/grub.cfg
 	$(GRUB) -o $@ $(ISODIR)
 	@echo "==> ISO arrancable: $@"
 
-run: $(ISO)
-	$(QEMU) -accel tcg -cdrom $(ISO) -m 128M -machine pc,vmport=on -display gtk,zoom-to-fit=on,show-cursor=on -no-reboot
+.PHONY: ramfs-image
+ramfs-image:
+	$(PYTHON) tools/mk_ramfs_disk.py "$(RAMFS_IMAGE)"
 
-run-nox: $(ISO)
-	$(QEMU) -cdrom $(ISO) -m 128M -display none -serial stdio -no-reboot
+run: $(ISO) ramfs-image
+	$(QEMU) $(RAMFS_DRIVE) -accel tcg -cdrom $(ISO) -m 128M -machine pc,vmport=on -display gtk,zoom-to-fit=on,show-cursor=on -no-reboot
+
+run-nox: $(ISO) ramfs-image
+	$(QEMU) $(RAMFS_DRIVE) -cdrom $(ISO) -m 128M -display none -serial stdio -no-reboot
 
 clean:
 	rm -rf $(BUILD)

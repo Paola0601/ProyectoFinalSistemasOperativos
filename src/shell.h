@@ -3,7 +3,7 @@
 
 #include "types.h"
 
-#define SHELL_MAX_COMMANDS 32
+#define SHELL_MAX_COMMANDS 40
 typedef void (*shell_command_handler)(const char* args);
 struct shell_command {
     const char* name;

@@ -10,6 +10,7 @@
 #include "frames.h"
 #include "paging.h"
 #include "ramfs.h"
+#include "ramfs_disk.h"
 #include "console.h"
 #include "irq.h"
 #include "pit.h"
@@ -79,6 +80,7 @@ void kmain(uint32_t magic, uint32_t mbi)
 
     // Sistema de archivos RAMFS de Paola
     ramfs_init();
+    ramfs_disk_load();
     if (ramfs_commands_init() != SHELL_REGISTER_OK) {
         console_line("ERROR: no se pudieron registrar los comandos RAMFS.");
         for (;;) {

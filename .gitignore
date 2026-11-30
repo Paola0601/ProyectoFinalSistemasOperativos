@@ -4,3 +4,6 @@ build/
 *.elf
 *.iso
 __pycache__/
+
+# Disco local del usuario
+/.minios-data.img

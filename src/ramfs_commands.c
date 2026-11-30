@@ -1,4 +1,5 @@
 #include "ramfs.h"
+#include "ramfs_disk.h"
 #include "shell.h"
 #include "console.h"
 #include "string.h"
@@ -10,6 +11,7 @@ static void report(int result)
     case RAMFS_INVALID: console_line("ERROR: nombre o argumentos invalidos"); break;
     case RAMFS_EXISTS: console_line("ERROR: el archivo ya existe"); break;
     case RAMFS_NOT_FOUND: console_line("ERROR: archivo no encontrado"); break;
+    case RAMFS_NOT_EMPTY: console_line("ERROR: carpeta no vacia"); break;
     case RAMFS_FULL: console_line("ERROR: RAMFS lleno (16 archivos)"); break;
     case RAMFS_TOO_LARGE: console_line("ERROR: capacidad insuficiente"); break;
     default: console_line("ERROR: RAMFS"); break;
@@ -71,7 +73,9 @@ static void fsinfo(const char* args)
     decimal(RAMFS_MAX_FILES - count); console_putc('\n');
     console_write("Contenido almacenado: "); decimal(bytes); console_line(" bytes");
     console_write("Capacidad por archivo: "); decimal(RAMFS_DATA_MAX); console_line(" bytes");
-    console_line("Almacenamiento temporal: se pierde al reiniciar");
+    console_line(ramfs_disk_available() ?
+        "Disco virtual disponible: usa syncfs para conservar los cambios." :
+        "Almacenamiento temporal: se pierde al reiniciar");
 }
 static void create(const char* args)
 {
@@ -109,9 +113,16 @@ static void store_file(const char* args, int append)
 }
 static void write_file(const char* args) { store_file(args, 0); }
 static void append_file(const char* args) { store_file(args, 1); }
+static void make_directory(const char* args)
+{
+    char name[RAMFS_NAME_MAX + 1];
+    if (single_name(args, name, "Uso: mkdir carpeta"))
+        report(ramfs_mkdir(name));
+}
 int ramfs_commands_init(void)
 {
     static const struct shell_command commands[] = {
+        {"mkdir", "crea una carpeta en RAMFS: mkdir ruta", make_directory},
         {"ls", "lista archivos en RAM", list},
         {"fsinfo", "muestra uso y limites del RAMFS", fsinfo},
         {"touch", "crea archivo vacio: touch nombre", create},

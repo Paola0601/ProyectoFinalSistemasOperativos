@@ -7,6 +7,7 @@
 #include "keyboard.h"
 #include "string.h"
 #include "desktop.h"
+#include "ramfs_disk.h"
 #include "framebuffer.h"
 #include "mouse.h"
 
@@ -145,6 +146,7 @@ void shell_run(uint32_t mbi)
 {
     boot_mbi = mbi;
     static const struct shell_command builtins[] = {
+        {"syncfs", "guarda los archivos de RAMFS en el disco virtual", ramfs_disk_command},
         {"desktop", "abre el escritorio grafico (Esc regresa)", desktop_command},
         {"help", "muestra esta ayuda", cmd_help},
         {"clear", "limpia la pantalla", cmd_clear},
