@@ -5,7 +5,7 @@ Base x86 de 32 bits en C, C++ y Assembly, cargada por GRUB/Multiboot2.
 ## Compilar y ejecutar en Ubuntu / WSL
 
 Herramientas: GCC y G++ con soporte -m32, binutils, make, grub-mkrescue,
-xorriso y qemu-system-i386. El arranque actual usa GAS (boot.S), no NASM.
+xorriso, Python 3 y qemu-system-i386. El arranque actual usa GAS (boot.S), no NASM.
 
 ```sh
 make -B
@@ -100,6 +100,13 @@ aislados ni ejecutables ELF. La consola vuelve al terminar o esperar mensajes.
 Manual: docs/PROCESOS-IPC.md. Cobertura del curso: docs/SILABO-COBERTURA.md.
 Validacion: make test-procesos. El estado de version 1 debe confirmarse despues
 de la revision del PR y la demostracion del equipo.
+
+## Archivos entre reinicios
+
+Con **make run** se crea un disco local **.minios-data.img** si aún no
+existe. Guarda con **Ctrl+S** en el editor o con **syncfs** desde la consola
+para recuperar los archivos tras apagar. Prueba automatizada:
+**make test-storage**.
 
 ## Escritorio en QEMU
 
