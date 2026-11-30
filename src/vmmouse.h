@@ -4,6 +4,7 @@
 
 struct vmmouse_event {
     unsigned x, y, buttons;
+    int32_t wheel;
 };
 
 /* Posiciones normalizadas de 0 a 65535. Devuelve 1 por evento, 0 sin datos

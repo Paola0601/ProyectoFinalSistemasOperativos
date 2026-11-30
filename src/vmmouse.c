@@ -52,6 +52,7 @@ int vmmouse_read(struct vmmouse_event* event)
     if (status % 4) return -1;
     struct reply data = exchange(POINTER_DATA, 4);
     if (data.b > 65535 || data.c > 65535 || (data.a & 0x10000)) return -1;
+    event->wheel = (int32_t)data.d;
     event->x = data.b;
     event->y = data.c;
     event->buttons = ((data.a & 0x20) >> 5) | ((data.a & 0x10) >> 3) |

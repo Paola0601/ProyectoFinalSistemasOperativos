@@ -8,6 +8,7 @@
 
 static int available, wheel, absolute, probed;
 static unsigned buttons;
+static int wheel_delta;
 static unsigned used;
 static uint8_t packet[4];
 static int x = FB_WIDTH / 2, y = FB_HEIGHT / 2;
@@ -108,6 +109,15 @@ static void update_buttons(unsigned next)
     buttons = next;
 }
 
+static void record_wheel(int delta)
+{
+    if (delta < -32) delta = -32;
+    if (delta > 32) delta = 32;
+    wheel_delta += delta;
+    if (wheel_delta < -32) wheel_delta = -32;
+    if (wheel_delta > 32) wheel_delta = 32;
+}
+
 static void sample_absolute(void)
 {
     for (unsigned i = 0; i < 64; i++) {
@@ -124,6 +134,7 @@ static void sample_absolute(void)
         x = (event.x * FB_WIDTH) >> 16;
         y = (event.y * FB_HEIGHT) >> 16;
         update_buttons(event.buttons);
+        record_wheel(event.wheel);
     }
 }
 
@@ -134,8 +145,9 @@ struct mouse_state mouse_sample(void)
     struct mouse_state state = {
         .x = x, .y = y, .click_x = click_x, .click_y = click_y,
         .release_x = release_x, .release_y = release_y,
-        .buttons = buttons, .left_presses = left_presses
+        .buttons = buttons, .left_presses = left_presses, .wheel = wheel_delta
     };
+    wheel_delta = 0;
     irq_restore(flags);
     return state;
 }
@@ -156,6 +168,10 @@ static void mouse_on_byte(uint8_t byte)
     if (y < 0) y = 0;
     if (y >= FB_HEIGHT) y = FB_HEIGHT - 1;
     update_buttons(packet[0] & 7);
+    if (wheel) {
+        int delta = packet[3] & 0x0f;
+        record_wheel(delta & 8 ? delta - 16 : delta);
+    }
 }
 void mouse_on_irq(void)
 {

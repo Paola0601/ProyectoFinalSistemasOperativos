@@ -4,6 +4,7 @@
 #include "types.h"
 
 #define SHELL_MAX_COMMANDS 40
+#define SHELL_MAX_LINE 128
 typedef void (*shell_command_handler)(const char* args);
 struct shell_command {
     const char* name;

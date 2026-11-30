@@ -3,7 +3,8 @@
 #ifndef MINIOS_KEYBOARD_H
 #define MINIOS_KEYBOARD_H
 
-enum { KEY_LEFT = 128, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_SAVE };
+enum { KEY_LEFT = 128, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_SAVE, KEY_FULLSCREEN, KEY_PAGE_UP, KEY_PAGE_DOWN, KEY_END,
+       KEY_SCROLL_UP, KEY_SCROLL_DOWN };
 /* Habilita teclas de escritorio, descarta eventos de la vista anterior. */
 void keyboard_desktop_mode(int enabled);
 void keyboard_init(void);

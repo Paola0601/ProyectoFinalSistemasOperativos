@@ -92,18 +92,22 @@ void keyboard_on_irq(void)
         extended = 0;
         if (sc == 0x1D) control_pressed |= 2;
         if (sc == 0x9D) control_pressed &= ~2;
+        if (sc == 0x48) enqueue(shift_pressed ? KEY_SCROLL_UP : KEY_UP);
+        if (sc == 0x50) enqueue(shift_pressed ? KEY_SCROLL_DOWN : KEY_DOWN);
+        if (sc == 0x49) enqueue(KEY_PAGE_UP);
+        if (sc == 0x51) enqueue(KEY_PAGE_DOWN);
+        if (sc == 0x4F) enqueue(KEY_END);
         if (desktop_keys) {
             switch (sc) {
             case 0x4B: enqueue(KEY_LEFT); break;
             case 0x4D: enqueue(KEY_RIGHT); break;
-            case 0x48: enqueue(KEY_UP); break;
-            case 0x50: enqueue(KEY_DOWN); break;
             }
         }
         return;
     }
     if (sc == 0x1D) { control_pressed |= 1; return; }
     if (sc == 0x9D) { control_pressed &= ~1; return; }
+    if (desktop_keys && sc == 0x57) { enqueue(KEY_FULLSCREEN); return; }
     if (desktop_keys && sc == 0x01) { enqueue(27); return; }
     if (desktop_keys && control_pressed && sc == 0x1F) {
         enqueue(KEY_SAVE);

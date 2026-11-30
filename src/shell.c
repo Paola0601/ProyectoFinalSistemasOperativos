@@ -11,7 +11,30 @@
 #include "framebuffer.h"
 #include "mouse.h"
 
-#define SHELL_MAX_LINE 128
+#define HISTORY_SIZE 16
+static char history[HISTORY_SIZE][SHELL_MAX_LINE];
+static size_t history_head, history_count;
+
+static const char* history_entry(size_t offset)
+{
+    return history[(history_head + HISTORY_SIZE - offset) % HISTORY_SIZE];
+}
+
+static void remember(const char* text)
+{
+    const char* first = text;
+    while (*first == ' ' || *first == '\t') first++;
+    if (!*first || (history_count && strcmp(text, history_entry(1)) == 0)) return;
+    memcpy(history[history_head], text, strlen(text) + 1);
+    history_head = (history_head + 1) % HISTORY_SIZE;
+    if (history_count < HISTORY_SIZE) history_count++;
+}
+
+static void cmd_history(const char* args)
+{
+    if (*args) { console_line("Uso: history"); return; }
+    for (size_t i = history_count; i > 0; i--) console_line(history_entry(i));
+}
 
 static char     line[SHELL_MAX_LINE];
 static size_t   line_len;
@@ -102,17 +125,37 @@ static void shell_execute(char* cmdline)
     console_line("Escribe 'help' para ver los comandos disponibles.");
 }
 
+static int console_key(void)
+{
+    for (;;) {
+        int key = keyboard_try_getchar();
+        int wheel = mouse_sample().wheel;
+        if (wheel) vga_history_move(-wheel * 3);
+        if (key >= 0) return key;
+        __asm__ volatile ("hlt");
+    }
+}
+
 static int shell_read_line(void)
 {
     line_len = 0;
     int overflow = 0;
+    size_t offset = 0;
+    char draft[SHELL_MAX_LINE];
 
     console_color(VGA_LIGHT_GREEN, VGA_BLACK);
     console_write("miniOS> ");
     console_color(VGA_LIGHT_GREY, VGA_BLACK);
 
     for (;;) {
-        char c = (char)keyboard_getchar();
+        int c = console_key();
+        if (c == KEY_PAGE_UP) { vga_history_move(20); continue; }
+        if (c == KEY_PAGE_DOWN) { vga_history_move(-20); continue; }
+        if (c == KEY_SCROLL_UP) { vga_history_move(1); continue; }
+        if (c == KEY_SCROLL_DOWN) { vga_history_move(-1); continue; }
+        if (c == KEY_END) { vga_history_live(); continue; }
+        if (c >= 128 && c != KEY_UP && c != KEY_DOWN) continue;
+        vga_history_live();
 
         if (c == '\n') {
             console_putc('\n');
@@ -126,6 +169,26 @@ static int shell_read_line(void)
         /* Tras perder un caracter, descartar hasta Enter: nunca ejecutar
          * un prefijo truncado, ni siquiera tras pulsar retroceso. */
         if (overflow) continue;
+        if (c == KEY_UP || c == KEY_DOWN) {
+            if (c == KEY_UP) {
+                if (offset == history_count) continue;
+                if (!offset) {
+                    memcpy(draft, line, line_len);
+                    draft[line_len] = 0;
+                }
+                offset++;
+            } else {
+                if (!offset) continue;
+                offset--;
+            }
+            while (line_len) { console_backspace(); line_len--; }
+            const char* previous = offset ? history_entry(offset) : draft;
+            line_len = strlen(previous);
+            memcpy(line, previous, line_len);
+            console_write(previous);
+            continue;
+        }
+        if (c < 0) continue;
         if (c == '\b') {
             if (line_len > 0) {
                 line_len--;
@@ -147,6 +210,7 @@ void shell_run(uint32_t mbi)
     boot_mbi = mbi;
     static const struct shell_command builtins[] = {
         {"syncfs", "guarda los archivos de RAMFS en el disco virtual", ramfs_disk_command},
+        {"history", "muestra los ultimos comandos (arriba/abajo recuperan)", cmd_history},
         {"desktop", "abre el escritorio grafico (Esc regresa)", desktop_command},
         {"help", "muestra esta ayuda", cmd_help},
         {"clear", "limpia la pantalla", cmd_clear},
@@ -167,10 +231,12 @@ void shell_run(uint32_t mbi)
     console_line("miniOS v" MINIOS_VERSION);
     console_color(VGA_LIGHT_GREY, VGA_BLACK);
     console_line("Escribe 'help' para ver los comandos disponibles.");
+    console_line("Salida anterior: RePag/AvPag o rueda. Fin vuelve abajo.");
     console_putc('\n');
 
     for (;;) {
         if (shell_read_line()) {
+            remember(line);
             shell_execute(line);
         }
     }
