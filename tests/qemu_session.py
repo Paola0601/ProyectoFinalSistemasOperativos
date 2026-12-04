@@ -28,6 +28,7 @@ def write_on_exit(vm):
 def check_restart(vm):
     vm.wait_serial(b"miniOS> ")
     command(vm, "cat FILE.TXT", b"\ncambio abierto\n")
+    command(vm, "history", b"\nshutdown save\n")
     vm.type("reboot save\n")
     vm.wait_serial(b"[power] reinicio solicitado")
     wait_for(lambda: vm.serial.read_bytes().count(b"miniOS v") == 2 and

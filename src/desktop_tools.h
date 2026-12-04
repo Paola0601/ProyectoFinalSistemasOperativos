@@ -9,7 +9,8 @@
 
 struct desktop_terminal {
     char output[TERM_SCROLLBACK_BYTES];
-    char input[SHELL_MAX_LINE];
+    char input[SHELL_MAX_LINE], history_draft[SHELL_MAX_LINE];
+    size_t history_offset;
     unsigned output_start, output_size, length, view_offset, scroll_limit, page_rows;
     int overflow;
 };

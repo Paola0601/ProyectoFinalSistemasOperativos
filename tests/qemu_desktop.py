@@ -368,6 +368,29 @@ def assert_scrollback(vm):
     vm.wait_serial(b"[desktop] de vuelta en la consola.")
 
 
+def assert_recall(vm):
+    vm.wait_serial(b"miniOS> ")
+    vm.type("desktop\n")
+    vm.wait_serial(b"[desktop] activo")
+    vm.absolute = True
+    vm.click(112, 460)
+    vm.type("touch historial\n")
+    vm.type("write historial uno\n")
+    vm.key("up")
+    vm.key("backspace")
+    vm.type("a\n")
+    vm.type("touch borrador")
+    vm.key("up")
+    vm.key("down")
+    vm.key("ret")
+    vm.key("esc")
+    vm.wait_serial(b"[desktop] de vuelta en la consola.")
+    vm.type("cat historial\n")
+    vm.wait_serial(b"\nuna\n")
+    vm.type("ls\n")
+    vm.wait_serial(b"borrador  0 bytes")
+
+
 def assert_window_manager(vm):
     vm.wait_serial(b"miniOS> ")
     vm.type("desktop\n")
@@ -500,6 +523,8 @@ def main(qemu, iso):
     print("PASS escritorio: arranque, grafica, raton, foco, apps, RAMFS y retorno a consola")
     run_guest(qemu, iso, assert_window_manager, "window-manager-serial.log")
     print("PASS ventanas: barra, minimizado, maximizado, pantalla completa y explorador")
+    run_guest(qemu, iso, assert_recall, "recall-serial.log")
+    print("PASS historial: TERM recupera y edita ordenes y devuelve el borrador")
     run_guest(qemu, iso, assert_scrollback, "scrollback-serial.log")
     print("PASS salida anterior: consola, TERM, teclas, rueda y borrador intacto")
     run_guest(qemu, iso, assert_recovery, "recovery-serial.log")

@@ -26,6 +26,8 @@ size_t shell_command_count(void);
 const struct shell_command* shell_command_at(size_t index);
 /* Ejecuta una linea de la terminal del escritorio con comandos breves. */
 void shell_window_execute(char* line);
+const char* shell_history_recall(size_t* offset, char* draft, const char* current,
+                                size_t length, int older);
 void shell_run(uint32_t mbi);
 
 #endif

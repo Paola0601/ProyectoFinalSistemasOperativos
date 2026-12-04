@@ -50,8 +50,19 @@ void terminal_key(struct desktop_terminal* term, int key)
     int page = term->page_rows > 1 ? (int)term->page_rows - 1 : 1;
     if (key == KEY_PAGE_UP) { terminal_scroll(term, page); return; }
     if (key == KEY_PAGE_DOWN) { terminal_scroll(term, -page); return; }
-    if (key == KEY_UP || key == KEY_SCROLL_UP) { terminal_scroll(term, 1); return; }
-    if (key == KEY_DOWN || key == KEY_SCROLL_DOWN) { terminal_scroll(term, -1); return; }
+    if (key == KEY_SCROLL_UP) { terminal_scroll(term, 1); return; }
+    if (key == KEY_SCROLL_DOWN) { terminal_scroll(term, -1); return; }
+    if (key == KEY_UP || key == KEY_DOWN) {
+        if (term->overflow) return;
+        term->view_offset = 0;
+        const char* line = shell_history_recall(&term->history_offset, term->history_draft,
+                                               term->input, term->length, key == KEY_UP);
+        if (line) {
+            term->length = strlen(line);
+            memcpy(term->input, line, term->length + 1);
+        }
+        return;
+    }
     if (key == KEY_END) { term->view_offset = 0; return; }
     if (key == '\n' || key == '\b' || (key >= 32 && key <= 126)) term->view_offset = 0;
 
@@ -70,6 +81,7 @@ void terminal_key(struct desktop_terminal* term, int key)
         }
         term->input[0] = 0;
         term->length = 0;
+        term->history_offset = 0;
         term->overflow = 0;
         return;
     }

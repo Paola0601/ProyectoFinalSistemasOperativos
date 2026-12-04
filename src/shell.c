@@ -9,32 +9,48 @@
 #include "desktop.h"
 #include "ramfs_disk.h"
 #include "power.h"
+#include "session.h"
 #include "framebuffer.h"
 #include "mouse.h"
 
-#define HISTORY_SIZE 16
-static char history[HISTORY_SIZE][SHELL_MAX_LINE];
-static size_t history_head, history_count;
-
 static const char* history_entry(size_t offset)
 {
-    return history[(history_head + HISTORY_SIZE - offset) % HISTORY_SIZE];
+    return session.history[(session.history_next + COMMAND_HISTORY - offset) % COMMAND_HISTORY];
 }
 
 static void remember(const char* text)
 {
     const char* first = text;
     while (*first == ' ' || *first == '\t') first++;
-    if (!*first || (history_count && strcmp(text, history_entry(1)) == 0)) return;
-    memcpy(history[history_head], text, strlen(text) + 1);
-    history_head = (history_head + 1) % HISTORY_SIZE;
-    if (history_count < HISTORY_SIZE) history_count++;
+    if (!*first || (session.history_count && strcmp(text, history_entry(1)) == 0)) return;
+    size_t length = strlen(text);
+    if (length >= SHELL_MAX_LINE) return;
+    memcpy(session.history[session.history_next], text, length + 1);
+    session.history_next = (session.history_next + 1) % COMMAND_HISTORY;
+    if (session.history_count < COMMAND_HISTORY) session.history_count++;
+}
+
+const char* shell_history_recall(size_t* offset, char* draft, const char* current,
+                                size_t length, int older)
+{
+    if (older) {
+        if (*offset >= session.history_count) return 0;
+        if (!*offset) {
+            memcpy(draft, current, length);
+            draft[length] = 0;
+        }
+        ++*offset;
+    } else {
+        if (!*offset) return 0;
+        --*offset;
+    }
+    return *offset ? history_entry(*offset) : draft;
 }
 
 static void cmd_history(const char* args)
 {
     if (*args) { console_line("Uso: history"); return; }
-    for (size_t i = history_count; i > 0; i--) console_line(history_entry(i));
+    for (size_t i = session.history_count; i > 0; i--) console_line(history_entry(i));
 }
 
 static char     line[SHELL_MAX_LINE];
@@ -216,19 +232,9 @@ static int shell_read_line(void)
          * un prefijo truncado, ni siquiera tras pulsar retroceso. */
         if (overflow) continue;
         if (c == KEY_UP || c == KEY_DOWN) {
-            if (c == KEY_UP) {
-                if (offset == history_count) continue;
-                if (!offset) {
-                    memcpy(draft, line, line_len);
-                    draft[line_len] = 0;
-                }
-                offset++;
-            } else {
-                if (!offset) continue;
-                offset--;
-            }
+            const char* previous = shell_history_recall(&offset, draft, line, line_len, c == KEY_UP);
+            if (!previous) continue;
             while (line_len) { console_backspace(); line_len--; }
-            const char* previous = offset ? history_entry(offset) : draft;
             line_len = strlen(previous);
             memcpy(line, previous, line_len);
             console_write(previous);
