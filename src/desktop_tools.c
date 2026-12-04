@@ -235,6 +235,7 @@ static void browser_action(struct desktop_browser* browser, int button)
         browser->recent = 0;
         browser->mode = button == 0 ? NEW_NOTE : NEW_FOLDER;
         browser->name[0] = 0;
+        browser->extra_name_chars = 0;
     }
 }
 
@@ -242,7 +243,7 @@ static void browser_create(struct desktop_browser* browser)
 {
     char path[RAMFS_NAME_MAX + 1];
     size_t parent = strlen(browser->path), length = strlen(browser->name);
-    if (!length || (parent && parent + 1 + length > RAMFS_NAME_MAX)) {
+    if (browser->extra_name_chars || !length || (parent && parent + 1 + length > RAMFS_NAME_MAX)) {
         browser->status = "Nombre vacio o ruta larga";
         return;
     }
@@ -259,7 +260,7 @@ static void browser_create(struct desktop_browser* browser)
     browser->selected = browser_count(browser) - 1;
     browser->status = "Creado en RAMFS";
     if (ramfs_disk_available())
-        browser->status = ramfs_disk_sync() ? "Guardado en disco" : "Solo RAM: fallo el disco";
+        browser->status = ramfs_disk_sync() ? "Guardado en disco" : "Solo RAM: ver diskinfo";
 }
 
 void browser_key(struct desktop_browser* browser, int key)
@@ -277,10 +278,18 @@ void browser_key(struct desktop_browser* browser, int key)
     }
     size_t length = strlen(browser->name);
     if (key == '\n') browser_create(browser);
-    else if (key == '\b' && length) browser->name[length - 1] = 0;
-    else if (key > 32 && key < 127 && key != '/' && length < RAMFS_NAME_MAX) {
-        browser->name[length++] = (char)key;
-        browser->name[length] = 0;
+    else if (key == '\b') {
+        if (browser->extra_name_chars) browser->extra_name_chars--;
+        else if (length) browser->name[length - 1] = 0;
+        browser->status = browser->extra_name_chars ? "Nombre demasiado largo" : 0;
+    } else if (key > 32 && key < 127 && key != '/') {
+        if (length < RAMFS_NAME_MAX) {
+            browser->name[length++] = (char)key;
+            browser->name[length] = 0;
+        } else {
+            if (browser->extra_name_chars != (unsigned)-1) browser->extra_name_chars++;
+            browser->status = "Nombre demasiado largo";
+        }
     }
 }
 

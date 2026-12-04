@@ -75,7 +75,7 @@ class DesktopVM:
         self.button(False)
 
     def capture(self, label=None):
-        path = self.output / "frame.ppm"
+        path = self.output / (self.serial.stem + ".ppm")
         self.qmp("screendump", filename=str(path))
         data = path.read_bytes()
         magic, size, depth, content = data.split(b"\n", 3)
@@ -128,6 +128,11 @@ def region(frame, x, y, w, h):
     return tuple(frame[3*(640*row+x):3*(640*row+x+w)] for row in range(y, y+h))
 
 
+def stable_frame(vm, label=None):
+    # La hora RTC cambia sin que se modifique la ventana ni el cursor.
+    return vm.capture(label)[:449 * 640 * 3]
+
+
 def assert_demo(vm):
     vm.wait_serial(b"miniOS> ")
     vm.capture("shell-arranque")
@@ -136,9 +141,9 @@ def assert_demo(vm):
     vm.wait_serial(b"[desktop] activo")
     vm.absolute = True
     assert any(mouse["current"] and mouse["absolute"] for mouse in vm.qmp("query-mice"))
-    idle = vm.capture("escritorio")
+    idle = stable_frame(vm, "escritorio")
     vm.move(23, 410)
-    assert vm.capture() == idle, "El modo absoluto dibujo un segundo cursor"
+    assert stable_frame(vm) == idle, "El modo absoluto dibujo un segundo cursor"
     assert pixel(idle, 20, 150) != pixel(idle, 320, 216)
     vm.click(35, 33)  # DOOM pendiente
     changed = vm.capture()
@@ -309,7 +314,7 @@ def assert_recovery(vm):
     wait_for(lambda: vm.serial.read_bytes().endswith(b"miniOS> "))
     live = vm.read_vga_text()
     vm.key("pgup")
-    wait_for(lambda: b"Temas: help procesos" in vm.read_vga_text())
+    wait_for(lambda: b"Comandos disponibles:" in vm.read_vga_text())
     vm.key("end")
     wait_for(lambda: vm.read_vga_text() == live)
     assert b"[desktop] activo" not in vm.serial.read_bytes()
@@ -328,21 +333,21 @@ def assert_scrollback(vm):
     vm.type("help\n")
     wait_for(lambda: b"Comandos disponibles:" in vm.serial.read_bytes()[start:] and
              vm.serial.read_bytes().endswith(b"miniOS> "))
-    live = vm.capture()
+    live = stable_frame(vm)
     vm.key("pgup")
-    wait_for(lambda: vm.capture() != live)
+    wait_for(lambda: stable_frame(vm) != live)
     vm.key("pgdn")
-    wait_for(lambda: vm.capture() == live)
+    wait_for(lambda: stable_frame(vm) == live)
     wheel(vm, "wheel-up")
-    wait_for(lambda: vm.capture() != live)
+    wait_for(lambda: stable_frame(vm) != live)
     wheel(vm, "wheel-down")
-    wait_for(lambda: vm.capture() == live)
+    wait_for(lambda: stable_frame(vm) == live)
     vm.type("echo borrador")
-    before = vm.capture()
+    before = stable_frame(vm)
     vm.key("shift-up")
-    wait_for(lambda: vm.capture() != before)
+    wait_for(lambda: stable_frame(vm) != before)
     vm.key("end")
-    wait_for(lambda: vm.capture() == before)
+    wait_for(lambda: stable_frame(vm) == before)
     vm.type(" intacto\n")
     vm.wait_serial(b"\nborrador intacto\n")
 
@@ -354,16 +359,16 @@ def assert_scrollback(vm):
     vm.type("help archivos\n")
     # Indicador verde de la barra ubicada abajo en la salida actual.
     wait_for(lambda: pixel(vm.capture(), 502, 418) == (134, 219, 195))
-    live = vm.capture()
+    live = stable_frame(vm)
     vm.key("pgup")
-    wait_for(lambda: vm.capture() != live)
+    wait_for(lambda: stable_frame(vm) != live)
     vm.key("end")
-    wait_for(lambda: vm.capture() == live)
+    wait_for(lambda: stable_frame(vm) == live)
     vm.move(345, 345)
     wheel(vm, "wheel-up")
-    wait_for(lambda: vm.capture() != live)
+    wait_for(lambda: stable_frame(vm) != live)
     wheel(vm, "wheel-down")
-    wait_for(lambda: vm.capture() == live)
+    wait_for(lambda: stable_frame(vm) == live)
     vm.key("esc")
     vm.wait_serial(b"[desktop] de vuelta en la consola.")
 
@@ -464,6 +469,39 @@ def assert_window_manager(vm):
     vm.wait_serial(b"\nuna nota\n")
 
 
+def assert_duplicate_games(vm):
+    vm.wait_serial(b"miniOS> ")
+    vm.type("desktop\n")
+    vm.wait_serial(b"[desktop] activo")
+    vm.absolute = True
+    vm.click(112, 460)
+    vm.type("start snake\n")
+    vm.click(112, 460)
+    vm.type("start snake\n")
+    vm.click(112, 460)
+    vm.type("htop\n")
+    frame = vm.capture("terminal-dos-instancias")
+    assert pixel(frame, 308, 150) == GRAY
+    assert pixel(frame, 368, 102) == GRAY
+    assert pixel(frame, 317, 292) == BLUE
+
+    # Cierra el segundo Snake mientras el primero avanza y TERM sigue abierto.
+    vm.click(488, 155)
+    wait_for(lambda: pixel(vm.capture(), 308, 150) != GRAY)
+    frame = vm.capture()
+    wait_for(lambda: region(vm.capture(), 500, 128, 52, 98) != region(frame, 500, 128, 52, 98))
+    time.sleep(0.4)
+    vm.key("esc")
+    vm.wait_serial(b"[desktop] de vuelta en la consola.")
+    vm.type("htop\n")
+    vm.wait_serial(b"snake juego-kernel Exited")
+    wait_for(lambda: vm.serial.read_bytes().endswith(b"miniOS> "))
+    rows = re.findall(rb"^(\d+) snake juego-kernel Exited (\d+) (\d+)$",
+                      vm.serial.read_bytes(), re.M)
+    assert len(rows) == 2 and rows[0][0] != rows[1][0], rows
+    assert int(rows[0][2]) > int(rows[1][2]) > 0, rows
+
+
 def assert_relative_mouse(vm):
     vm.wait_serial(b"miniOS> ")
     vm.type("desktop\n")
@@ -527,6 +565,8 @@ def main(qemu, iso):
     print("PASS historial: TERM recupera y edita ordenes y devuelve el borrador")
     run_guest(qemu, iso, assert_scrollback, "scrollback-serial.log")
     print("PASS salida anterior: consola, TERM, teclas, rueda y borrador intacto")
+    run_guest(qemu, iso, assert_duplicate_games, "duplicate-games-serial.log")
+    print("PASS juegos: dos PID independientes, TERM activa y cierre selectivo")
     run_guest(qemu, iso, assert_recovery, "recovery-serial.log")
     print("PASS recuperacion: misma ISO, VGA de texto y shell operativa")
     run_guest(qemu, iso, assert_relative_mouse, "relative-mouse-serial.log", vmport="off")

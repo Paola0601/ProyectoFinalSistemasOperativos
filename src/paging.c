@@ -7,7 +7,6 @@
 #define ADDRESS_MASK 0xFFFFF000u
 /* 1 GiB de identidad para las pruebas de QEMU con hasta 256 MiB de RAM. */
 #define IDENTITY_LIMIT 0x40000000u
-#define STRUCTURE_LIMIT 0x00400000u
 
 extern char __kernel_end[];
 
@@ -23,10 +22,10 @@ static void clear_page(uint32_t* page)
 }
 
 /* Las tablas estan accesibles mediante direcciones fisicas mientras PG=0.
- * Reservamos las estructuras bajo 4 MiB para el futuro mapa identidad. */
+ * Mantener las estructuras dentro de la region que conservara el mapa identidad. */
 static uint32_t allocate_structure(void)
 {
-    uint32_t address = frames_alloc_below(STRUCTURE_LIMIT);
+    uint32_t address = frames_alloc_below(IDENTITY_LIMIT);
     if (!address)
         return 0u;
     clear_page((uint32_t*)address);
@@ -153,7 +152,7 @@ int paging_prepare(void)
     prepared = 1;
 
     /* Pagina cero ausente para detectar accesos nulos al activar PG.
-     * VGA, codigo, datos, pila y tablas bajas quedan en identidad. */
+     * VGA, codigo, datos, pila y tablas quedan en identidad. */
     for (uint32_t address = PAGING_PAGE_SIZE;
          address < IDENTITY_LIMIT; address += PAGING_PAGE_SIZE) {
         if (!paging_map(address, address, PAGING_WRITE)) {

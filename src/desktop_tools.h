@@ -22,6 +22,7 @@ enum browser_mode { BROWSE, NEW_NOTE, NEW_FOLDER };
 struct desktop_browser {
     char path[RAMFS_NAME_MAX + 1], name[RAMFS_NAME_MAX + 1];
     int selected, recent;
+    unsigned extra_name_chars;
     enum browser_mode mode;
     const char* status;
 };

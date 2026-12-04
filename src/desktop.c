@@ -8,7 +8,7 @@
 #include "pit.h"
 #include "serial.h"
 #include "string.h"
-#include "version.h"
+#include "session.h"
 
 #define WHITE 0xf5f4e7
 #define TASKBAR 449
@@ -107,6 +107,11 @@ static void mountain(struct surface s, int peak_x, int peak_y, int left, int rig
 static void draw_background(struct surface s)
 {
     surface_fill(s, 0, 0, FB_WIDTH, FB_HEIGHT, 0x10151b);
+    if (session.high_contrast) {
+        surface_fill(s, DESKTOP_EDGE, DESKTOP_EDGE, FB_WIDTH - 2 * DESKTOP_EDGE,
+                     TASKBAR - DESKTOP_EDGE, 0x08262c);
+        return;
+    }
     for (int y = 12; y < TASKBAR; y++) {
         unsigned tone = (y / 5) / 2;
         uint32_t color = ((31 - tone / 4) << 16) |
@@ -223,6 +228,10 @@ static void draw_window(struct surface s, int slot, int focused)
         terminal_draw(&w->app.terminal, target);
         return;
     }
+    if (w->app.kind == APP_SETTINGS) {
+        settings_draw(&w->app.settings, target);
+        return;
+    }
     struct surface content = {surfaces[slot], APP_WIDTH, APP_HEIGHT, APP_WIDTH};
     app_draw(&w->app, content);
     if (w->app.kind == APP_MONITOR) {
@@ -283,8 +292,11 @@ static void draw_taskbar(struct surface s, int focus)
             surface_text(view(s, label), 36, 2, digits + i, 1, WHITE);
         }
     }
-    const char version[] = "miniOS " MINIOS_VERSION;
-    surface_text(s, 622 - ((int)sizeof(version) - 1) * 6, TASKBAR + 8, version, 1, WHITE);
+    surface_fill(s, 488, TASKBAR + 3, 52, 17, 0x304854);
+    surface_text(s, 495, TASKBAR + 8, "AJUSTE", 1, WHITE);
+    char clock[12];
+    system_clock(clock);
+    surface_text(s, 622 - (int)strlen(clock) * 6, TASKBAR + 8, clock, 1, WHITE);
 }
 
 static void draw(struct mouse_state mouse)
@@ -341,6 +353,7 @@ static void open_window_instance(enum app_kind kind, const char* title, int new_
     if (kind == APP_BRICK) { w->x = 111; w->y = 182; }
     else if (kind == APP_SNAKE) { w->x = 365; w->y = 100; }
     else if (kind == APP_FLAP) { w->x = 225; w->y = 248; }
+    else if (kind == APP_SETTINGS) { w->x = 420; w->y = 26; }
     else if (kind == APP_FILES) { w->x = 28; w->y = 124; }
     else if (kind == APP_MONITOR) { w->x = 426; w->y = 290; }
     else if (kind == APP_TERM) { w->x = !strcmp(title, "Terminal 2") ? 28 : 314; w->y = 290; }
@@ -392,11 +405,16 @@ static void window_key(struct window* w, int key)
     } else app_key(app, key);
 }
 
-static void explorer_click(int slot, struct rect area, int x, int y)
+static void body_click(int slot, struct rect area, int x, int y)
 {
     struct desktop_app* app = &windows[slot].app;
     struct rect body = content_rect(slot, area);
-    if (app->kind != APP_FILES || !in_rect(x, y, body.x, body.y, body.width, body.height)) return;
+    if (!in_rect(x, y, body.x, body.y, body.width, body.height)) return;
+    if (app->kind == APP_SETTINGS) {
+        settings_click(&app->settings, x - body.x, y - body.y);
+        return;
+    }
+    if (app->kind != APP_FILES) return;
     int row = browser_click(&app->browser, body.width, body.height, x - body.x, y - body.y);
     if (row >= 0) {
         open_file(&app->browser, row);
@@ -409,12 +427,16 @@ static int click(int x, int y)
 {
     status = 0;
     if (fullscreen >= 0) {
-        explorer_click(fullscreen, window_rect(fullscreen), x, y);
+        body_click(fullscreen, window_rect(fullscreen), x, y);
         return 1;
     }
     if (in_rect(x, y, 12, TASKBAR, 76, 23)) return 0;
     if (in_rect(x, y, 94, TASKBAR + 3, 48, 17)) { open_window(APP_TERM, "Terminal"); return 1; }
     if (in_rect(x, y, 147, TASKBAR + 3, 51, 17)) { open_window(APP_FILES, "Archivos"); return 1; }
+    if (in_rect(x, y, 488, TASKBAR + 3, 52, 17)) {
+        open_window(APP_SETTINGS, "Configuracion");
+        return 1;
+    }
     if (y >= TASKBAR && y < TASKBAR + 23 && x >= TASK_FIRST &&
         x < TASK_FIRST + MAX_WINDOWS * TASK_WIDTH) {
         int slot = (x - TASK_FIRST) / TASK_WIDTH;
@@ -447,7 +469,7 @@ static int click(int x, int y)
                 grab_x = x - w->x;
                 grab_y = y - w->y;
             }
-        } else explorer_click(slot, area, x, y);
+        } else body_click(slot, area, x, y);
         return 1;
     }
     for (unsigned i = 0; i < sizeof(icons)/sizeof(icons[0]); i++)
