@@ -12,6 +12,8 @@ ISODIR  := $(BUILD)/iso
 KERNEL  := $(BUILD)/kernel.elf
 ISO     := $(BUILD)/miniOS.iso
 RAMFS_IMAGE ?= .minios-data.img
+QEMU_NET ?= -nic none
+TFTP_DIR ?= laboratorio-tftp
 QEMU_DISPLAY ?= gtk,zoom-to-fit=on,show-cursor=on
 RAMFS_DRIVE = -drive "file=$(RAMFS_IMAGE),format=raw,if=ide,index=1,werror=report" -boot order=d
 
@@ -146,14 +148,17 @@ ramfs-image:
 	$(PYTHON) tools/mk_ramfs_disk.py "$(RAMFS_IMAGE)"
 
 run: $(ISO) ramfs-image
-	$(QEMU) $(RAMFS_DRIVE) -accel tcg -cdrom $(ISO) -m 128M -machine pc,vmport=on -rtc base=localtime -display $(QEMU_DISPLAY)
+	$(QEMU) $(RAMFS_DRIVE) -accel tcg -cdrom $(ISO) -m 128M -machine pc,vmport=on -rtc base=localtime $(QEMU_NET) -display $(QEMU_DISPLAY)
 
-.PHONY: run-fullscreen
+.PHONY: run-fullscreen run-tftp
+run-tftp: QEMU_NET = -netdev "user,id=lab,restrict=on,tftp=$(TFTP_DIR)" -device ne2k_pci,netdev=lab
+run-tftp: run
+
 run-fullscreen: QEMU_DISPLAY=gtk,zoom-to-fit=on,show-cursor=on,full-screen=on
 run-fullscreen: run
 
 run-nox: $(ISO) ramfs-image
-	$(QEMU) $(RAMFS_DRIVE) -cdrom $(ISO) -m 128M -rtc base=localtime -display none -serial stdio
+	$(QEMU) $(RAMFS_DRIVE) -cdrom $(ISO) -m 128M -rtc base=localtime $(QEMU_NET) -display none -serial stdio
 
 clean:
 	rm -rf $(BUILD)
@@ -176,3 +181,7 @@ test-storage: $(ISO)
 .PHONY: test-session
 test-session: $(ISO)
 	$(PYTHON) tests/qemu_session.py "$(QEMU)" "$(ISO)"
+
+.PHONY: test-tftp
+test-tftp: $(ISO)
+	$(PYTHON) tests/qemu_tftp.py "$(QEMU)" "$(ISO)"

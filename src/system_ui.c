@@ -2,6 +2,8 @@
 #include "console.h"
 #include "io.h"
 #include "mouse.h"
+#include "ne2k.h"
+#include "pci.h"
 #include "power.h"
 #include "ramfs_disk.h"
 #include "session.h"
@@ -84,15 +86,6 @@ void system_config_command(const char* args)
     console_line("Ajuste aplicado en RAM. Usa config guardar para conservarlo.");
 }
 
-static uint32_t pci_read(unsigned dev, unsigned fn, unsigned offset)
-{
-    uint32_t address = 0x80000000u | (dev << 11) | (fn << 8) | offset;
-    uint32_t value;
-    __asm__ volatile ("outl %0, %w1" : : "a"(address), "Nd"((uint16_t)0xcf8));
-    __asm__ volatile ("inl %w1, %0" : "=a"(value) : "Nd"((uint16_t)0xcfc));
-    return value;
-}
-
 struct pci_devices { uint32_t network, usb; };
 static struct pci_devices detected;
 
@@ -106,7 +99,8 @@ static void scan_pci(void)
             uint32_t id = pci_read(dev, fn, 0);
             if ((id & 0xffff) == 0xffff) continue;
             uint32_t code = pci_read(dev, fn, 8) >> 16;
-            if (!detected.network && code == 0x0200) detected.network = id;
+            if (code == 0x0200 && (!detected.network || id == 0x802910ecu))
+                detected.network = id;
             if (!detected.usb && code == 0x0c03) detected.usb = id;
         }
     }
@@ -117,10 +111,10 @@ static const char* detected_state(uint32_t id)
     return id ? "sin controlador" : "no detectado";
 }
 
-static void pci_console(const char* name, uint32_t id)
+static void pci_console(const char* name, uint32_t id, const char* state)
 {
     console_write(name);
-    console_write(detected_state(id));
+    console_write(state);
     if (id) { console_write(" PCI "); console_hex(id); }
     console_putc('\n');
 }
@@ -139,8 +133,8 @@ void system_devices_command(const char* args)
     console_write("Raton: "); console_line(mouse_state());
     console_line(fb_ready() ? "Pantalla: framebuffer activo" : "Pantalla: VGA texto activo");
     console_line(ramfs_disk_available() ? "Disco: ATA activo (ver diskinfo)" : "Disco: no disponible");
-    pci_console("Red: ", detected.network);
-    pci_console("USB: ", detected.usb);
+    pci_console("Red: ", detected.network, ne2k_active() ? "NE2000 activo" : detected_state(detected.network));
+    pci_console("USB: ", detected.usb, detected_state(detected.usb));
 }
 
 static void button(struct surface target, int x, int y, int w, const char* label)
@@ -163,7 +157,7 @@ void settings_draw(const struct settings_panel* panel, struct surface target)
         device(target, 21, "Raton", mouse_state());
         device(target, 36, "Pantalla", "FB activo");
         device(target, 51, "Disco", ramfs_disk_available() ? "ATA activo" : "no disponible");
-        device(target, 66, "Red", detected_state(detected.network));
+        device(target, 66, "Red", ne2k_active() ? "NE2000 activo" : detected_state(detected.network));
         device(target, 81, "USB", detected_state(detected.usb));
         button(target, 5, 100, 68, "Volver");
     } else if (panel->view == SETTINGS_HOME) {

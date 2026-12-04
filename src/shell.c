@@ -9,6 +9,7 @@
 #include "desktop.h"
 #include "ramfs_disk.h"
 #include "power.h"
+#include "local_download.h"
 #include "system_ui.h"
 #include "session.h"
 #include "framebuffer.h"
@@ -126,7 +127,7 @@ static void cmd_meminfo(const char* arg)
 
 static const char* const window_commands[] = {
     "echo", "clear", "info", "history", "ls", "mkdir", "touch", "write", "append", "cat", "rm",
-    "fsinfo", "diskinfo", "syncfs", "shutdown", "reboot", "reloj", "config", "devices", "ps", "htop", "apps", "spawn", "ticks", "framesinfo", "paginginfo"
+    "fsinfo", "diskinfo", "syncfs", "descargar", "shutdown", "reboot", "reloj", "config", "devices", "ps", "htop", "apps", "spawn", "ticks", "framesinfo", "paginginfo"
 };
 
 static void shell_execute(char* cmdline, int in_window)
@@ -268,6 +269,7 @@ void shell_run(uint32_t mbi)
         {"syncfs", "guarda los archivos de RAMFS en el disco virtual", ramfs_disk_command},
         {"reloj", "muestra la hora del RTC", system_clock_command},
         {"config", "cambia el formato de hora y el contraste", system_config_command},
+        {"descargar", "guarda una nota del servidor TFTP de QEMU", local_download},
         {"devices", "enumera dispositivos y sus controladores", system_devices_command},
         {"history", "muestra los ultimos comandos (arriba/abajo recuperan)", cmd_history},
         {"desktop", "abre el escritorio grafico (Esc regresa)", desktop_command},
