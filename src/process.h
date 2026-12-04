@@ -32,8 +32,9 @@ const char* state_name(tasks::ProcessState state);
 extern "C" {
 #endif
 struct process_summary {
-    uint32_t pid, ticks;
+    uint32_t pid, ticks, turns;
     const char* name;
+    int game;
     const char* state;
 };
 int process_summary_at(size_t slot, struct process_summary* out);

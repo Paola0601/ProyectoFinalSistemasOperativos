@@ -447,7 +447,7 @@ static void draw_number(struct surface surface, int x, int y, uint32_t number)
 
 void monitor_draw(struct surface surface, uint32_t brick_frames, uint32_t snake_frames, uint32_t flap_frames)
 {
-    surface_text(surface, 4, 5, "PID  PROGRAMA ESTADO    TICKS", 1, AQUA);
+    surface_text(surface, 4, 5, "PID  PROGRAMA T ESTADO    TCK", 1, AQUA);
     unsigned row = 0;
     for (size_t slot = 0; slot < PROCESS_SUMMARY_SLOTS; slot++) {
         struct process_summary p;
@@ -455,12 +455,13 @@ void monitor_draw(struct surface surface, uint32_t brick_frames, uint32_t snake_
         int y = 16 + row++ * 10;
         draw_number(surface, 4, y, p.pid);
         surface_text(surface, 34, y, p.name, 1, TEXT);
-        surface_text(surface, 88, y, p.state, 1, TEXT);
-        draw_number(surface, 148, y, p.ticks);
+        surface_text(surface, 88, y, p.game ? "J" : "K", 1, DIM);
+        surface_text(surface, 100, y, p.state, 1, TEXT);
+        draw_number(surface, 160, y, p.ticks);
     }
     if (!row) surface_text(surface, 4, 16, "Sin procesos registrados", 1, DIM);
     surface_fill(surface, 4, 82, 180, 1, 0x284654);
-    surface_text(surface, 4, 88, "JUEGOS / CUADROS", 1, AQUA);
+    surface_text(surface, 4, 88, "CUADROS   J=Juego K=Kernel", 1, AQUA);
     surface_text(surface, 4, 100, "BRICK", 1, TEXT);
     surface_text(surface, 4, 112, "SNAKE", 1, TEXT);
     if (brick_frames) draw_number(surface, 64, 100, brick_frames);

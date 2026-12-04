@@ -125,7 +125,7 @@ static void cmd_meminfo(const char* arg)
 
 static const char* const window_commands[] = {
     "echo", "clear", "info", "history", "ls", "mkdir", "touch", "write", "append", "cat", "rm",
-    "fsinfo", "diskinfo", "syncfs", "shutdown", "reboot", "ps", "apps", "spawn", "ticks", "framesinfo", "paginginfo"
+    "fsinfo", "diskinfo", "syncfs", "shutdown", "reboot", "ps", "htop", "apps", "spawn", "ticks", "framesinfo", "paginginfo"
 };
 
 static void shell_execute(char* cmdline, int in_window)

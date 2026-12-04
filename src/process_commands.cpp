@@ -94,6 +94,19 @@ void ps(const char* args)
     if(!empty(args)) {console_line("Uso: ps");return;}
     processes::print_table();
 }
+void htop(const char* args)
+{
+    if(!empty(args)) {console_line("Uso: htop");return;}
+    console_line("PID PROGRAMA TIPO ESTADO TICKS TURNOS");
+    for (size_t slot = 0; slot < PROCESS_SUMMARY_SLOTS; ++slot) {
+        process_summary p;
+        if (!process_summary_at(slot, &p)) continue;
+        number(p.pid); console_putc(' '); console_write(p.name);
+        console_write(p.game ? " juego-kernel " : " hilo-kernel ");
+        console_write(p.state); console_putc(' '); number(p.ticks);
+        console_putc(' '); number(p.turns); console_putc('\n');
+    }
+}
 void top(const char* args)
 {
     if(!empty(args)) {console_line("Uso: top");return;}
@@ -151,6 +164,7 @@ extern "C" int process_commands_init(void)
         {"spawn","prepara un proceso: spawn programa argumentos",spawn},
         {"start","ejecuta procesos preparados o despertados",start},
         {"ps","muestra PCB, estados, hilos y estadisticas",ps},
+        {"htop","consulta los procesos sin iniciar otro grupo",htop},
         {"top","ejecuta el grupo con monitor periodico",top},
         {"kill","solicita terminar un proceso: kill PID",kill},
         {"wait","ejecuta el grupo y consulta salida: wait PID",wait},

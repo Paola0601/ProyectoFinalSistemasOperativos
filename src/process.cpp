@@ -292,7 +292,8 @@ int summary_at(size_t slot, process_summary* out)
     uint32_t flags = irq_save();
     Record& record = records[slot];
     refresh(record);
-    *out = {record.pcb.pid, record.cpu_ticks, record.name, state_name(record.pcb.state)};
+    *out = {record.pcb.pid, record.cpu_ticks, record.dispatches, record.name,
+            record.native_step != nullptr, state_name(record.pcb.state)};
     irq_restore(flags);
     return 1;
 }

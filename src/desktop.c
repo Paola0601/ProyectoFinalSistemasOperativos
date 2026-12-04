@@ -229,9 +229,9 @@ static void draw_window(struct surface s, int slot, int focused)
         uint32_t brick = 0, snake = 0, flap = 0;
         for (int i = 0; i < count; i++) {
             struct window *open = &windows[order[i]];
-            if (open->app.kind == APP_BRICK) brick = open->frames;
-            if (open->app.kind == APP_SNAKE) snake = open->frames;
-            if (open->app.kind == APP_FLAP) flap = open->frames;
+            if (open->app.kind == APP_BRICK) brick += open->frames;
+            if (open->app.kind == APP_SNAKE) snake += open->frames;
+            if (open->app.kind == APP_FLAP) flap += open->frames;
         }
         monitor_draw(content, brick, snake, flap);
     }
@@ -274,6 +274,14 @@ static void draw_taskbar(struct surface s, int focus)
         surface_fill(s, x + 5, TASKBAR + 16, 10, 2, w->minimized ? 0x708090 : 0x75c8dd);
         struct rect label = {x + 5, TASKBAR + 5, TASK_WIDTH - 14, 10};
         surface_text(view(s, label), 0, 2, w->app.title, 1, WHITE);
+        if (w->pid && w->pid < 10000) {
+            char digits[6];
+            uint32_t pid = w->pid;
+            unsigned i = sizeof(digits) - 1;
+            digits[i] = 0;
+            do { digits[--i] = '0' + pid % 10; pid /= 10; } while (pid);
+            surface_text(view(s, label), 36, 2, digits + i, 1, WHITE);
+        }
     }
     const char version[] = "miniOS " MINIOS_VERSION;
     surface_text(s, 622 - ((int)sizeof(version) - 1) * 6, TASKBAR + 8, version, 1, WHITE);
@@ -307,13 +315,17 @@ static void raise_window(int position)
     order[count - 1] = item;
 }
 
-static void open_window(enum app_kind kind, const char* title)
+static void open_window_instance(enum app_kind kind, const char* title, int new_instance)
 {
+    int instances = 0;
     for (int i = 0; i < count; i++) {
         struct desktop_app* app = &windows[order[i]].app;
         if (app->kind == kind && !strcmp(app->title, title)) {
-            raise_window(i);
-            return;
+            if (!new_instance) {
+                raise_window(i);
+                return;
+            }
+            instances++;
         }
     }
     if (count == MAX_WINDOWS) {
@@ -333,6 +345,10 @@ static void open_window(enum app_kind kind, const char* title)
     else if (kind == APP_MONITOR) { w->x = 426; w->y = 290; }
     else if (kind == APP_TERM) { w->x = !strcmp(title, "Terminal 2") ? 28 : 314; w->y = 290; }
     else { w->x = 216 + count * 17; w->y = 172 + count * 18; }
+    if (instances) {
+        w->x = clamp(w->x - 60 * instances, DESKTOP_EDGE, FB_WIDTH - DESKTOP_EDGE - WIN_W);
+        w->y = clamp(w->y + 48 * instances, DESKTOP_EDGE, TASKBAR - WIN_H);
+    }
     memcpy(w->title, title, strlen(title) + 1);
     app_init(&w->app, kind, w->title);
     const char* program = game_name(kind);
@@ -346,6 +362,11 @@ static void open_window(enum app_kind kind, const char* title)
     }
     order[count++] = slot;
     if (kind == APP_EDITOR) browser_remember(title);
+}
+
+static void open_window(enum app_kind kind, const char* title)
+{
+    open_window_instance(kind, title, 0);
 }
 
 static void open_file(struct desktop_browser* browser, int row)
@@ -466,7 +487,7 @@ static void seed_files(void)
 static void launch_game(enum app_kind kind)
 {
     const char* title = kind == APP_BRICK ? "BRICK" : kind == APP_SNAKE ? "SNAKE" : "FLAP";
-    open_window(kind, title);
+    open_window_instance(kind, title, 1);
 }
 
 static void desktop_run(enum app_kind initial)
