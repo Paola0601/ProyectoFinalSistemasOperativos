@@ -10,6 +10,8 @@ struct surface {
 };
 int fb_init(uint32_t mbi);
 int fb_ready(void);
+unsigned fb_width(void);
+unsigned fb_height(void);
 struct surface fb_canvas(void);
 void fb_present(int x, int y, int width, int height);
 void surface_fill(struct surface s, int x, int y, int w, int h, uint32_t color);

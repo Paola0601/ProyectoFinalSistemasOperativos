@@ -15,6 +15,7 @@ struct mb2_framebuffer {
 static uint32_t pixels[FB_WIDTH * FB_HEIGHT];
 static struct mb2_framebuffer fb;
 static volatile uint8_t *video;
+static uint16_t source_x[2048], source_y[1536];
 
 static int valid_rgb(const struct mb2_framebuffer *tag)
 {
@@ -69,11 +70,15 @@ int fb_init(uint32_t mbi)
         done += 4096;
     }
     fb = *tag;
+    for (unsigned x = 0; x < fb.width; x++) source_x[x] = x * FB_WIDTH / fb.width;
+    for (unsigned y = 0; y < fb.height; y++) source_y[y] = y * FB_HEIGHT / fb.height;
     video = (volatile uint8_t *)(VIDEO_VIRTUAL + offset);
     return 1;
 }
 
 int fb_ready(void) { return video != 0; }
+unsigned fb_width(void) { return fb.width; }
+unsigned fb_height(void) { return fb.height; }
 struct surface fb_canvas(void) { return (struct surface){pixels, FB_WIDTH, FB_HEIGHT, FB_WIDTH}; }
 
 void fb_present(int x, int y, int width, int height)
@@ -94,19 +99,18 @@ void fb_present(int x, int y, int width, int height)
     }
 
     unsigned bytes = fb.bpp / 8;
-    int direct = fb.width == FB_WIDTH && fb.height == FB_HEIGHT &&
-        bytes == 4 && fb.r_pos == 16 && fb.g_pos == 8 && fb.b_pos == 0 &&
+    int direct = bytes == 4 && fb.r_pos == 16 && fb.g_pos == 8 && fb.b_pos == 0 &&
         !(fb.pitch & 3) && !(fb.address & 3);
     for (unsigned row = top; row < bottom; row++) {
-        const uint32_t *src = pixels + (row * FB_HEIGHT / fb.height) * FB_WIDTH;
+        const uint32_t *src = pixels + source_y[row] * FB_WIDTH;
         volatile uint8_t *dst = video + row * fb.pitch + left * bytes;
         if (direct) {
             volatile uint32_t *out = (volatile uint32_t *)dst;
-            for (unsigned col = left; col < right; col++) *out++ = src[col];
+            for (unsigned col = left; col < right; col++) *out++ = src[source_x[col]];
             continue;
         }
         for (unsigned col = left; col < right; col++) {
-            uint32_t rgb = src[col * FB_WIDTH / fb.width];
+            uint32_t rgb = src[source_x[col]];
             uint32_t pixel = ((rgb >> 16) << fb.r_pos) |
                 (((rgb >> 8) & 255) << fb.g_pos) | ((rgb & 255) << fb.b_pos);
             for (unsigned n = 0; n < bytes; n++) *dst++ = (uint8_t)(pixel >> (8 * n));

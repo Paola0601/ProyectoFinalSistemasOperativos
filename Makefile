@@ -12,6 +12,7 @@ ISODIR  := $(BUILD)/iso
 KERNEL  := $(BUILD)/kernel.elf
 ISO     := $(BUILD)/miniOS.iso
 RAMFS_IMAGE ?= .minios-data.img
+QEMU_DISPLAY ?= gtk,zoom-to-fit=on,show-cursor=on
 RAMFS_DRIVE = -drive "file=$(RAMFS_IMAGE),format=raw,if=ide,index=1,werror=report" -boot order=d
 
 KERNEL_FLAGS := -m32 -O2 -Wall -Wextra \
@@ -145,7 +146,11 @@ ramfs-image:
 	$(PYTHON) tools/mk_ramfs_disk.py "$(RAMFS_IMAGE)"
 
 run: $(ISO) ramfs-image
-	$(QEMU) $(RAMFS_DRIVE) -accel tcg -cdrom $(ISO) -m 128M -machine pc,vmport=on -display gtk,zoom-to-fit=on,show-cursor=on
+	$(QEMU) $(RAMFS_DRIVE) -accel tcg -cdrom $(ISO) -m 128M -machine pc,vmport=on -display $(QEMU_DISPLAY)
+
+.PHONY: run-fullscreen
+run-fullscreen: QEMU_DISPLAY=gtk,zoom-to-fit=on,show-cursor=on,full-screen=on
+run-fullscreen: run
 
 run-nox: $(ISO) ramfs-image
 	$(QEMU) $(RAMFS_DRIVE) -cdrom $(ISO) -m 128M -display none -serial stdio

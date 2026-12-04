@@ -79,12 +79,23 @@ class DesktopVM:
         self.qmp("screendump", filename=str(path))
         data = path.read_bytes()
         magic, size, depth, content = data.split(b"\n", 3)
-        assert (magic, size, depth) == (b"P6", b"640 480", b"255"), (magic, size, depth)
-        assert len(content) == 640 * 480 * 3
+        assert (magic, depth) == (b"P6", b"255"), (magic, depth)
+        width, height = map(int, size.split())
+        self.resolution = width, height
+        assert (width, height) in ((1024, 768), (800, 600), (640, 480)), size
+        assert len(content) == width * height * 3
         if label:
-            save_png(self.output / (label + ".png"), content)
+            save_png(self.output / (label + ".png"), content, width, height)
         path.unlink()
-        return content
+        if (width, height) == (640, 480):
+            return content
+        # Regresar a las coordenadas logicas de los controles para las aserciones.
+        source_columns = [3 * ((x * width + 639) // 640) for x in range(640)]
+        rows = []
+        for y in range(480):
+            row = ((y * height + 479) // 480) * width * 3
+            rows.append(b"".join(content[row + x:row + x + 3] for x in source_columns))
+        return b"".join(rows)
 
     def read_vga_text(self):
         path = self.output / "vga-text.bin"
@@ -98,13 +109,13 @@ class DesktopVM:
         wait_for(lambda: expected in self.serial.read_bytes())
 
 
-def save_png(path, rgb):
+def save_png(path, rgb, width, height):
     def chunk(tag, payload):
         return struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", zlib.crc32(tag + payload))
 
-    lines = b"".join(b"\0" + rgb[i:i + 1920] for i in range(0, len(rgb), 1920))
+    lines = b"".join(b"\0" + rgb[i:i + width * 3] for i in range(0, len(rgb), width * 3))
     path.write_bytes(b"\x89PNG\r\n\x1a\n" +
-                     chunk(b"IHDR", struct.pack(">IIBBBBB", 640, 480, 8, 2, 0, 0, 0)) +
+                     chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) +
                      chunk(b"IDAT", zlib.compress(lines)) + chunk(b"IEND", b""))
 
 
@@ -120,6 +131,7 @@ def region(frame, x, y, w, h):
 def assert_demo(vm):
     vm.wait_serial(b"miniOS> ")
     vm.capture("shell-arranque")
+    assert vm.resolution == (1024, 768), vm.resolution
     vm.type("desktop\n")
     vm.wait_serial(b"[desktop] activo")
     vm.absolute = True
