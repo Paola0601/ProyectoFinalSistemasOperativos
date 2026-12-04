@@ -145,10 +145,10 @@ ramfs-image:
 	$(PYTHON) tools/mk_ramfs_disk.py "$(RAMFS_IMAGE)"
 
 run: $(ISO) ramfs-image
-	$(QEMU) $(RAMFS_DRIVE) -accel tcg -cdrom $(ISO) -m 128M -machine pc,vmport=on -display gtk,zoom-to-fit=on,show-cursor=on -no-reboot
+	$(QEMU) $(RAMFS_DRIVE) -accel tcg -cdrom $(ISO) -m 128M -machine pc,vmport=on -display gtk,zoom-to-fit=on,show-cursor=on
 
 run-nox: $(ISO) ramfs-image
-	$(QEMU) $(RAMFS_DRIVE) -cdrom $(ISO) -m 128M -display none -serial stdio -no-reboot
+	$(QEMU) $(RAMFS_DRIVE) -cdrom $(ISO) -m 128M -display none -serial stdio
 
 clean:
 	rm -rf $(BUILD)
@@ -167,3 +167,7 @@ test-gui: $(ISO)
 
 test-storage: $(ISO)
 	$(PYTHON) tests/qemu_storage.py "$(QEMU)" "$(ISO)"
+
+.PHONY: test-session
+test-session: $(ISO)
+	$(PYTHON) tests/qemu_session.py "$(QEMU)" "$(ISO)"

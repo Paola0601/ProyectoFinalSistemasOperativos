@@ -8,6 +8,7 @@
 #include "string.h"
 #include "desktop.h"
 #include "ramfs_disk.h"
+#include "power.h"
 #include "framebuffer.h"
 #include "mouse.h"
 
@@ -108,7 +109,7 @@ static void cmd_meminfo(const char* arg)
 
 static const char* const window_commands[] = {
     "echo", "clear", "info", "history", "ls", "mkdir", "touch", "write", "append", "cat", "rm",
-    "fsinfo", "syncfs", "ps", "apps", "spawn", "ticks", "framesinfo", "paginginfo"
+    "fsinfo", "diskinfo", "syncfs", "shutdown", "reboot", "ps", "apps", "spawn", "ticks", "framesinfo", "paginginfo"
 };
 
 static void shell_execute(char* cmdline, int in_window)
@@ -254,6 +255,9 @@ void shell_run(uint32_t mbi)
 {
     boot_mbi = mbi;
     static const struct shell_command builtins[] = {
+        {"shutdown", "apaga QEMU: shutdown save|discard|cancel", power_shutdown},
+        {"reboot", "reinicia QEMU: reboot save|discard|cancel", power_reboot},
+        {"diskinfo", "muestra el estado del disco virtual y del controlador", ramfs_disk_info},
         {"syncfs", "guarda los archivos de RAMFS en el disco virtual", ramfs_disk_command},
         {"history", "muestra los ultimos comandos (arriba/abajo recuperan)", cmd_history},
         {"desktop", "abre el escritorio grafico (Esc regresa)", desktop_command},

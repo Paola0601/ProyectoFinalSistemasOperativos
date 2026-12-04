@@ -53,23 +53,28 @@ void app_init(struct desktop_app *app, enum app_kind kind, const char *title)
     }
 }
 
+int app_store_editor(struct desktop_app* app)
+{
+    typeof(app->editor)* ed = &app->editor;
+    int result = ramfs_write(ed->name, ed->text, ed->size);
+    if (result == RAMFS_NOT_FOUND) {
+        result = ramfs_create(ed->name);
+        if (result == RAMFS_OK) {
+            result = ramfs_write(ed->name, ed->text, ed->size);
+            if (result != RAMFS_OK) ramfs_remove(ed->name);
+        }
+    }
+    app->dirty = result != RAMFS_OK;
+    ed->status = result == RAMFS_OK ? "Guardado en RAMFS" : "Error al guardar";
+    return result == RAMFS_OK;
+}
+
 static void editor_key(struct desktop_app *app, int key)
 {
     typeof(app->editor) *ed = &app->editor;
     if (key == KEY_SAVE) {
-        int result = ramfs_write(ed->name, ed->text, ed->size);
-        if (result == RAMFS_NOT_FOUND) {
-            result = ramfs_create(ed->name);
-            if (result == RAMFS_OK) {
-                result = ramfs_write(ed->name, ed->text, ed->size);
-                if (result != RAMFS_OK) ramfs_remove(ed->name);
-            }
-        }
-        app->dirty = result != RAMFS_OK;
-        if (result != RAMFS_OK) ed->status = "Error al guardar";
-        else if (!ramfs_disk_available()) ed->status = "Guardado en RAMFS";
-        else if (ramfs_disk_sync()) ed->status = "Guardado en disco";
-        else ed->status = "Solo RAM: fallo el disco";
+        if (app_store_editor(app) && ramfs_disk_available())
+            ed->status = ramfs_disk_sync() ? "Guardado en disco" : "Solo RAM: ver diskinfo";
         return;
     }
     if (key == '\b' && ed->size) ed->size--;

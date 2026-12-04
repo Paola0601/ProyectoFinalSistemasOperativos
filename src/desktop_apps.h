@@ -32,6 +32,7 @@ struct desktop_app {
         } snake;
     };
 };
+int app_store_editor(struct desktop_app* app);
 void app_init(struct desktop_app *app, enum app_kind kind, const char *title);
 void app_key(struct desktop_app *app, int key);
 void app_tick(struct desktop_app *app, uint32_t ticks);

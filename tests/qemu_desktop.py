@@ -443,7 +443,7 @@ def assert_relative_mouse(vm):
     vm.wait_serial(b"[desktop] de vuelta en la consola.")
 
 
-def run_guest(qemu, iso, case, log_name, vmport="on", drive_args=()):
+def run_guest(qemu, iso, case, log_name, vmport="on", drive_args=(), expect_exit=False, allow_reboot=False):
     output = iso.parent / "test-results"
     output.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="minios-desktop-") as folder:
@@ -454,6 +454,8 @@ def run_guest(qemu, iso, case, log_name, vmport="on", drive_args=()):
                 "-cdrom", str(iso), "-m", "128M",
                 "-vga", "std", "-display", "none", "-serial", f"file:{serial}",
                 "-qmp", f"unix:{endpoint},server=on,wait=off", "-no-reboot"]
+        if allow_reboot:
+            args.remove("-no-reboot")
         guest = subprocess.Popen(args + list(drive_args), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         try:
             wait_for(endpoint.exists)
@@ -472,7 +474,8 @@ def run_guest(qemu, iso, case, log_name, vmport="on", drive_args=()):
                             words = (output / "vga-fallo.bin").read_bytes()[::2].decode("cp437")
                             print("\n".join(words[i:i+80].rstrip() for i in range(0, len(words), 80)))
                         raise
-                    vm.qmp("quit")
+                    if not expect_exit:
+                        vm.qmp("quit")
             assert guest.wait(timeout=5) == 0
         finally:
             if guest.poll() is None:

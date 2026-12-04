@@ -576,3 +576,14 @@ void desktop_start_game(const char* name)
     if (desktop_active) launch_game(kind);
     else desktop_run(kind);
 }
+
+
+int desktop_store_editors(void)
+{
+    if (!desktop_active) return 1;
+    for (int i = 0; i < count; i++) {
+        struct desktop_app* app = &windows[order[i]].app;
+        if (app->kind == APP_EDITOR && app->dirty && !app_store_editor(app)) return 0;
+    }
+    return 1;
+}
