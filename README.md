@@ -27,7 +27,8 @@ Comandos: `help`, `info`, `echo texto`, `clear`. Lineas de hasta 127
 caracteres; si se excede el limite, se rechaza toda la orden. Retroceso permite editar.
 Espacios y tabulaciones separan comando y argumentos; distingue mayusculas.
 
-Ver `docs/CONSOLA.md` para integrar nuevos comandos.
+Ver `docs/CONSOLA.md` para integrar nuevos comandos. La [guía de estabilización](docs/ESTABILIZACION.md)
+incluye la demo del escritorio, guardado, energía y TFTP local.
 
 ## Probar el cambio de contexto cooperativo
 

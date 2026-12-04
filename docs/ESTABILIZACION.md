@@ -1,0 +1,119 @@
+# Estabilización de miniOS
+
+## Arranque y tamaño
+
+En Ubuntu/WSL 2, desde el repositorio de trabajo:
+
+```sh
+cd ~/proyectos/miniOS-estabilizacion
+make
+grub-file --is-x86-multiboot2 build/kernel.elf
+make run
+```
+
+En el prompt escribe `desktop`. QEMU entrega un framebuffer RGB de 1024×768
+si está disponible. GRUB conserva 800×600 y 640×480 como alternativas. El
+escritorio mantiene coordenadas lógicas de 640×480 y convierte posiciones de
+pantalla a esa cuadrícula. La consola VGA sigue disponible en el menú de GRUB.
+
+- **Ventana anfitriona.** Agranda QEMU arrastrando el borde o usa **View → Fullscreen**.
+  `make run-fullscreen` inicia QEMU en pantalla completa. GTK tiene activado el
+  ajuste de la imagen al tamaño de la ventana.
+- **Ventana dentro de miniOS.** Usa `+` para maximizar, `-` para minimizar y
+  `X` para cerrar. `F11` ocupa todo el escritorio con la aplicación enfocada.
+  En TERM, maximizar muestra más columnas y filas con texto de tamaño normal.
+- Si necesitas soltar el teclado y el ratón capturados, usa **Ctrl+Alt+G**.
+
+## Demo con datos reales
+
+1. Abre **TERM** y ejecuta `start snake`. Vuelve a enfocar TERM desde su botón en
+   la barra y ejecuta `start brick`, o `start snake` para otra instancia.
+2. Devuelve el foco a TERM y ejecuta `htop`. Se ven PID, nombre, tipo de tarea,
+   estado, ticks y turnos reales. Las teclas de juego llegan a la ventana
+   enfocada. El botón **MONITOR** muestra los estados y ticks mientras se
+   actualizan los juegos. El escritorio admite tres ventanas, así que cierra
+   o alterna la demo con TERM para abrir el monitor.
+3. Pulsa **↑** para recuperar un comando, edítalo y ejecútalo. **↓** vuelve al
+   comando más nuevo y luego al borrador. `history` lista hasta 16 entradas
+   compartidas por TERM y la shell. **RePág/AvPág**, **Mayús+↑/↓** y la rueda
+   conservan su función de desplazamiento de la salida.
+4. Cierra los juegos. Abre **WTEXT** o crea una nota desde **FILES**. Escribe
+   texto. **Ctrl+S** guarda el archivo. Desde TERM o desde la shell, consúltalo
+   con `cat FILE.TXT` o `cat nombre.txt`, según el archivo editado.
+5. Abre **AJUSTE**, cambia la hora a 12 h y activa el fondo de alto contraste.
+   **Dispositivos** muestra el hardware emulado reconocido. `reloj` consulta
+   la hora del RTC de QEMU, inicializado con la hora local del anfitrión.
+   `ticks` cuenta interrupciones de temporizador desde el arranque.
+6. Elige **Apagar → Guardar y continuar**, vuelve a ejecutar `make run` y abre
+   el mismo archivo desde **FILES**. Comprueba el ajuste y el historial.
+   Para reiniciar la misma máquina usa **Reiniciar → Guardar y continuar**.
+   Desde la shell y TERM están `shutdown save|discard|cancel` y
+   `reboot save|discard|cancel`. La opción `discard` omite el guardado en ese
+   momento. Las escrituras confirmadas previamente con Ctrl+S permanecen.
+7. Para demostrar el intérprete, guarda una nota con `print hola` y ejecuta
+   `run script nombre.txt` desde la shell principal.
+
+El disco por defecto es `.minios-data.img`. Ponle un nombre distinto con
+`make run RAMFS_IMAGE=demo.img` para experimentar. La ISO se puede reconstruir
+sin modificar el disco de datos existente. El apagado usa ACPI de QEMU PC y
+el reinicio usa el controlador i8042. Si falla un guardado, `diskinfo` indica
+el paso y, cuando ATA respondió, sus registros de estado y error. La opción
+**Cancelar** vuelve a la sesión. El disco conserva dos copias con checksum.
+Si las copias con datos están dañadas, el invitado protege el disco y reporta
+el daño.
+
+Los programas de consola usan Round Robin preventivo al ejecutar su grupo.
+Cada juego tiene PCB, una pila y un hilo del kernel, y cede al terminar su
+turno breve. Un turno puede durar menos de un tick del PIT, por eso un juego
+activo puede mostrar cero ticks y un contador de turnos creciente. `htop`
+muestra una instantánea. El monitor del escritorio se actualiza mientras está
+abierto. El espacio de direcciones es compartido en anillo 0.
+
+## Descargar una nota desde QEMU
+
+El servidor TFTP de QEMU sirve solamente la carpeta que indiques. Prepara una
+carpeta dedicada y reutiliza el mismo disco al reiniciar:
+
+```sh
+mkdir -p build/tftp
+printf 'Hola desde el servidor TFTP local\n' > build/tftp/demo.txt
+make run-tftp TFTP_DIR="$PWD/build/tftp"
+```
+
+Dentro del miniOS, vuelve al explorador después de `descargar demo.txt`:
+
+```text
+descargar demo.txt
+cat demo.txt
+devices
+```
+
+El invitado usa NE2000 PCI, ARP, IPv4 y UDP con 10.0.2.15 y el servidor TFTP
+local 10.0.2.2. La configuración restringida de QEMU se emplea solo para
+servir notas de demostración. Se escribe en la raíz del RAMFS y se confirma la
+persistencia antes de mostrar éxito. Hay un límite de 256 bytes por nota y 16
+entradas totales para archivos y directorios. Un nombre existente, transferencia
+incompleta o volumen lleno termina con un error. La aplicación admite un bloque
+TFTP completo para este tamaño.
+
+## Pruebas y próximos pasos
+
+```sh
+make test-gui test-session test-storage test-tftp
+make test-contexto test-scheduler test-bloqueo test-sincronizacion test-deadlocks test-procesos
+```
+
+- **USB.** La prueba conecta `qemu-xhci` y un `usb-storage` con `USBTEST.TXT`
+  en FAT12. `devices` detecta el controlador PCI. Faltan inicialización xHCI,
+  enumeración del dispositivo y lectura de bloques USB Mass Storage. Montar FAT
+  e importar el archivo dependen de esas operaciones.
+- **Internet.** Para salir del perfil cerrado hacen falta configuración IP,
+  encaminamiento y puerta de enlace, DNS y una aplicación con su protocolo.
+  Un navegador necesitaría además TCP, HTTP y TLS para HTTPS.
+- **Aplicaciones.** Hay IPC con buzones en los programas de consola. El paso
+  siguiente para binarios externos es ELF, anillo 3 y llamadas al sistema. FAT32,
+  DOOM, CHIP-8 y sonido siguen en el plan de ampliación.
+
+Fuentes técnicas: [Opciones de QEMU](https://www.qemu.org/docs/master/system/invocation.html),
+[emulación NE2000 de QEMU](https://github.com/qemu/qemu/blob/master/hw/net/ne2000.c)
+y [RFC 1350 de TFTP](https://www.rfc-editor.org/rfc/rfc1350.html).

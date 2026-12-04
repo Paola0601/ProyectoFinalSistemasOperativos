@@ -13,10 +13,10 @@ como mecanismos implementados.
 | Concurrencia | Programa threads y contextos conservados | No SMP |
 | Sincronizacion | Semaforos/mutexes y contador sin/con proteccion | No protege globalmente todo RAMFS para cualquier uso concurrente |
 | Bloqueos mutuos | Registro de propietarios/esperas, detector de ciclos y demo/control | Detector de mutexes, no de todos los recursos posibles |
-| Entrada/salida | VGA, PS/2 por IRQ, COM1 de salida, PIC/PIT | Sin controlador de disco ni recepcion serie |
+| Entrada/salida | VGA, framebuffer RGB, PS/2 por IRQ, COM1 de salida, PIC/PIT y disco ATA | Sin recepción serie ni controladores de almacenamiento USB |
 | Memoria principal | Bitmaps de frames, reservas, paginas de datos y pilas dinamicas | Sin heap general de aplicaciones |
 | Memoria virtual | Tablas x86, PG activo, mapeo/consulta/desmapeo y prueba MMU | Mapa compartido; sin demanda, swap ni aislamiento |
-| Archivos | RAMFS y scripts guardados/ejecutados desde copia | Volatil, plano, sin persistencia ni directorios |
+| Archivos | RAMFS con directorios y persistencia ATA; scripts ejecutados desde copia | 16 entradas, 256 bytes por archivo, formato propio |
 | Planificacion de discos/RAID | No implementado | Tema del silabo, no exigido expresamente en los nueve puntos |
 | Reemplazo de paginas/segmentacion | No implementado como politica dinamica | No afirmar que paginacion equivale a reemplazo o segmentacion |
 
