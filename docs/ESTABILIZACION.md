@@ -98,6 +98,21 @@ entradas totales para archivos y directorios. Un nombre existente, transferencia
 incompleta o volumen lleno termina con un error. La aplicación admite un bloque
 TFTP completo para este tamaño.
 
+## DNS y HTTP
+
+Arranca con `make run-net`. En el prompt del invitado usa `netinfo` para ver
+IP, puerta de enlace y DNS. `resolve example.com` consulta un registro A.
+La descarga `httpget detectportal.firefox.com 80 /success.txt nota.txt` guarda una
+nota de prueba mediante HTTP. `cat nota.txt` muestra su contenido y FILES permite
+abrirla en WTEXT. `make test-net` usa servidores de prueba en la máquina
+anfitriona. `make test-internet` requiere salida a Internet y usa el servicio de
+prueba de conectividad de Mozilla.
+
+El cliente admite una descarga por vez con IPv4, TCP, estado HTTP 200 y
+Content-Length. El límite por archivo sigue siendo 256 bytes. Los casos de
+HTTP y TFTP se prueban de forma independiente. HTTPS requeriría un cliente TLS
+y una fuente de certificados raíz, más verificación del nombre y del reloj.
+
 ## Jugar Freedoom
 
 Desde Ubuntu/WSL, ejecuta `make run-doom`. La primera ejecución descarga
@@ -129,9 +144,8 @@ make test-contexto test-scheduler test-bloqueo test-sincronizacion test-deadlock
   en FAT12. `devices` detecta el controlador PCI. Faltan inicialización xHCI,
   enumeración del dispositivo y lectura de bloques USB Mass Storage. Montar FAT
   e importar el archivo dependen de esas operaciones.
-- **Internet.** Para salir del perfil cerrado hacen falta configuración IP,
-  encaminamiento y puerta de enlace, DNS y una aplicación con su protocolo.
-  Un navegador necesitaría además TCP, HTTP y TLS para HTTPS.
+- **HTTPS.** El siguiente paso es integrar un cliente TLS y verificar la
+  cadena del certificado, el nombre del servidor y su vigencia en QEMU.
 - **Aplicaciones.** Hay IPC con buzones en los programas de consola. El paso
   siguiente para binarios externos es ELF, anillo 3 y llamadas al sistema. FAT32,
   CHIP-8 y sonido siguen en el plan de ampliación.

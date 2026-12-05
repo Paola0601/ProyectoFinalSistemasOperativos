@@ -53,8 +53,8 @@ def interrupted_transfer(vm):
     command(vm, "cat perdida.txt", b"no encontrado")
 
 
-def answer_arp_only(listener):
-    """Responde en el segmento de la prueba y descarta las peticiones UDP."""
+def serve_segment(listener, datagram=None):
+    """Conecta un segmento Ethernet descartable al backend socket de QEMU."""
     connection, _ = listener.accept()
     requests = 0
     with connection, connection.makefile("rwb") as stream:
@@ -69,11 +69,15 @@ def answer_arp_only(listener):
             assert len(frame) == size and size >= 14
             if frame[12:14] == b"\x08\x00":
                 requests += 1
-            if frame[12:14] != b"\x08\x06" or size < 42 or frame[20:22] != b"\0\1":
+                reply = datagram(frame) if datagram else None
+                if reply is None:
+                    continue
+            elif frame[12:14] == b"\x08\x06" and size >= 42 and frame[20:22] == b"\0\1":
+                server = bytes.fromhex("52 55 0a 00 02 02")
+                reply = frame[6:12] + server + frame[12:20] + b"\0\2"
+                reply += server + frame[38:42] + frame[22:32]
+            else:
                 continue
-            server = bytes.fromhex("52 55 0a 00 02 02")
-            reply = frame[6:12] + server + frame[12:20] + b"\0\2"
-            reply += server + frame[38:42] + frame[22:32]
             reply = reply.ljust(60, b"\0")
             stream.write(struct.pack("!I", len(reply)) + reply)
             stream.flush()
@@ -100,7 +104,7 @@ def main(qemu, iso):
             listener.listen(1)
             listener.settimeout(10)
             port = listener.getsockname()[1]
-            replies = pool.submit(answer_arp_only, listener)
+            replies = pool.submit(serve_segment, listener)
             run_guest(qemu, iso, interrupted_transfer, "tftp-timeout.log",
                       drive_args=boot + net + (f"socket,id=lab,connect=127.0.0.1:{port}",))
             assert replies.result() >= 1

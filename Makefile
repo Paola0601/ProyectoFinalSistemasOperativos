@@ -170,7 +170,9 @@ ramfs-image:
 run: $(ISO) ramfs-image
 	$(QEMU) $(RAMFS_DRIVE) -accel tcg -cdrom $(ISO) -m 128M -machine pc,vmport=on -rtc base=localtime $(QEMU_NET) -display $(QEMU_DISPLAY)
 
-.PHONY: run-fullscreen run-tftp
+.PHONY: run-fullscreen run-tftp run-net
+run-net: QEMU_NET = -netdev user,id=lab -device ne2k_pci,netdev=lab
+run-net: run
 run-tftp: QEMU_NET = -netdev "user,id=lab,restrict=on,tftp=$(TFTP_DIR)" -device ne2k_pci,netdev=lab
 run-tftp: run
 
@@ -223,7 +225,7 @@ doom-check: $(ISO)
 
 .PHONY: test-entrega test-api
 test-entrega: test-api test-contexto test-scheduler test-bloqueo test-sincronizacion \
-             test-deadlocks test-procesos test-gui test-storage test-session test-tftp test-move
+             test-deadlocks test-procesos test-gui test-storage test-session test-tftp test-move test-net
 	grub-file --is-x86-multiboot2 "$(KERNEL)"
 	@echo "PASS entrega: kernel Multiboot2 y pruebas de QEMU"
 
@@ -234,3 +236,10 @@ test-api:
 .PHONY: test-move
 test-move: $(ISO)
 	$(PYTHON) tests/qemu_move.py "$(QEMU)" "$(ISO)"
+
+.PHONY: test-net test-internet
+test-net: $(ISO)
+	$(PYTHON) tests/qemu_net.py "$(QEMU)" "$(ISO)"
+
+test-internet: $(ISO)
+	$(PYTHON) tests/qemu_net.py "$(QEMU)" "$(ISO)" --internet
