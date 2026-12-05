@@ -219,3 +219,14 @@ test-doom: doom-assets
 
 doom-check: $(ISO)
 	$(PYTHON) tests/qemu_doom.py "$(QEMU)" "$(ISO)"
+
+
+.PHONY: test-entrega test-api
+test-entrega: test-api test-contexto test-scheduler test-bloqueo test-sincronizacion \
+             test-deadlocks test-procesos test-gui test-storage test-session test-tftp
+	grub-file --is-x86-multiboot2 "$(KERNEL)"
+	@echo "PASS entrega: kernel Multiboot2 y pruebas de QEMU"
+
+test-api:
+	$(PYTHON) tests/test_registry.py
+	$(PYTHON) tests/test_ramfs.py

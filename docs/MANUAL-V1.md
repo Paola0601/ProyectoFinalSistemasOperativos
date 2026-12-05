@@ -17,28 +17,25 @@ en esta tarea. Debe validarse la reproduccion en otra instalacion del equipo.
 
 ## Obtener la fuente correcta
 
-    git clone https://github.com/Paola0601/ProyectoFinalSistemasOperativos.git
-    cd ProyectoFinalSistemasOperativos
-    git switch main
+En el equipo de desarrollo, entra en la copia de estabilización:
 
-Mientras este incremento no este publicado/integrado, la main remota no
-contiene estos comandos nuevos. Despues de publicar la rama candidata:
+    cd ~/proyectos/miniOS-estabilizacion
+    git status -sb
 
-    git fetch origin
-    git switch feat/paola-procesos-ipc-v1
-
-Para usar la version estable, el equipo debe fijar el commit aprobado tras
-revisar el PR; no se creo una etiqueta estable durante esta implementacion.
+Para reproducir una entrega publicada, clona el repositorio y selecciona el
+commit que el equipo indique en el informe. Comprueba que la rama seleccionada
+contenga las funciones que vas a demostrar.
 
 ## Compilar y arrancar
 
-    make -B
+    make
     grub-file --is-x86-multiboot2 build/kernel.elf
     make run
 
 Si WSL no muestra la ventana, ejecutar dentro de Ubuntu/Windows Terminal:
 
-    qemu-system-i386 -accel tcg -cdrom build/miniOS.iso -m 128M -display curses -no-reboot
+    make ramfs-image
+    qemu-system-i386 -accel tcg -cdrom build/miniOS.iso -m 128M -boot order=d -drive file=.minios-data.img,format=raw,if=ide,index=1,werror=report -display curses
 
 En el menú inicial de GRUB, elige **Consola VGA (recuperacion)** para usar curses.
 
@@ -63,7 +60,7 @@ cerrar desde el monitor de QEMU o cerrar su terminal al acabar la prueba.
 
 Antes de top los procesos preparados aparecen Ready. Durante su ejecucion
 top muestra capturas reales de estados/ticks/turnos. Despues aparecen Exited.
-No es una shell con trabajos de fondo ni un htop completo; ver PROCESOS-IPC.md.
+Consulta PROCESOS-IPC.md para los estados, los buzones y las pruebas de procesos.
 
 ## Programa propio guardado en RAMFS
 
@@ -73,8 +70,29 @@ No es una shell con trabajos de fondo ni un htop completo; ver PROCESOS-IPC.md.
     run script programa
 
 El comando muestra un PID; usar ese numero con wait PID para obtener exit 7.
-Los archivos viven en RAM y desaparecen al reiniciar. El lenguaje de scripts
-es propio: no interpreta Bash, Python ni archivos ejecutables de Linux.
+El lenguaje de scripts de miniOS usa órdenes como print, sleep y exit.
+Guardarlos en un archivo permite editar y repetir el ejemplo.
+
+## Escritorio y disco de datos
+
+Con make run, QEMU abre la ISO y la imagen de datos .minios-data.img.
+Escribe desktop para entrar al escritorio. Abre FILES para revisar sus archivos
+y TERM para usar la terminal gráfica. En TERM, Inicio y Fin saltan al principio
+y al final de la salida. También funcionan la rueda y la barra derecha.
+
+Usa Ctrl+S desde WTEXT o syncfs desde la shell para confirmar el guardado.
+Después de reiniciar con reboot save, cat nombre lee la nota guardada.
+La misma imagen de disco conserva los datos entre ejecuciones de QEMU.
+Para practicar con un disco aparte, usa make run RAMFS_IMAGE=build/demo-entrega.img.
+Ante un fallo de escritura, usa diskinfo para comprobar el estado.
+
+## Freedoom
+
+    make run-doom
+
+La primera ejecución prepara el motor y los datos libres de Freedoom. En la
+shell escribe doom o abre el icono DOOM desde el escritorio. F10 devuelve
+el control a miniOS. Consulta ESTABILIZACION.md para los controles.
 
 ## Mensajes entre procesos
 
@@ -115,19 +133,14 @@ casos comprobados, no que un programa arbitrario pueda ejecutarse sin fallos.
 
 ## Validacion automatizada
 
-    make test-procesos
-    make test-contexto
-    make test-scheduler
-    make test-bloqueo
-    make test-sincronizacion
-    make test-deadlocks
+    make test-entrega
 
-Las pruebas adicionales de RAMFS/IRQ estan en VALIDACION-V1.md.
+Para probar Freedoom por separado, ejecuta make test-doom. La matriz en
+VALIDACION-V1.md explica qué prueba cubre cada requisito.
 
-## Alcance de version 1
+## Alcance
 
-Programas del kernel y scripts acotados, PCB/TCB, mensajes y recursos reales.
-No hay aplicaciones Linux instalables, carga de ELF, modo usuario, aislamiento
-por proceso, persistencia en disco ni interfaz grafica. No se debe presentar
-este modelo como procesos pesados aislados. La cobertura educativa esta en
-SILABO-COBERTURA.md y las limitaciones tecnicas en PROCESOS-IPC.md.
+Los programas internos usan PCB y TCB con estados, pilas, IPC y estadísticas
+del kernel. Las notas y los ajustes pueden persistir mediante la imagen ATA.
+SILABO-COBERTURA.md detalla el alcance académico. ESTABILIZACION.md reúne la
+guía del escritorio y de las pruebas de red.

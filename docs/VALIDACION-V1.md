@@ -61,3 +61,31 @@ No se verifico visualmente la ventana grafica de QEMU en esta validacion.
 El modelo de procesos comparte el espacio del kernel. No certificar
 aislamiento, modo usuario ni compatibilidad Linux a partir de estos tests.
 El informe tecnico final y la presentacion deben consolidarse para la entrega.
+
+## Matriz para la entrega
+
+Resultados observados en la batería de QEMU de la rama de estabilización.
+Ejecuta make test-entrega para repetir los casos de la versión que presentes.
+
+| Requisito | Implementación y demostración | Resultado observado | Límite |
+| --- | --- | --- | --- |
+| Arranque | GRUB carga el ELF Multiboot2. Usa grub-file y arranca con make run. | Kernel reconocido y prompt disponible. | Invitado i386 probado en QEMU PC. |
+| Shell | Registro de comandos, edición e historial. Ejecuta help y recupera un comando con ↑. | Recuperación editable y desplazamiento probados en VGA y TERM. | Línea de 127 caracteres. |
+| Procesos y PCB | Ejecuta spawn counter 4, ps, start y wait con el PID asignado. | Se observan Ready y Exited, con el PID y recursos del proceso. | Los programas internos del kernel comparten su espacio de direcciones. |
+| Planificación | Ejecuta schedtest. | Round Robin alternó ABCABCABC con quantum de 3 ticks. | La prueba usa una CPU y una carga preparada. |
+| Hilos y sincronización | Ejecuta blocktest, racetest y racetest protected. | Se verificó bloqueo y despertar. El experimento produjo 10 incrementos sin protección y 20 con semáforo. | Son experimentos reproducibles con cargas definidas. |
+| Memoria y paginación | Ejecuta frametest y pagingtest. | Asignación, liberación y traducción por la MMU comprobadas. | El gestor trabaja con frames de 4 KiB. |
+| Entrada y salida | Prueba teclado, ratón, ticks, framebuffer y diskinfo. | Arranque RGB y VGA, foco, rueda y escritura ATA comprobados. | Controladores para los dispositivos emulados que aparecen en la guía. |
+| Archivos | Crea una nota, guarda y reinicia con reboot save. | La nota reapareció en el mismo disco y se comprobó la recuperación desde una copia previa. | Formato dedicado a miniOS. |
+| Interbloqueos | Ejecuta deadlocktest y deadlocktest safe. | Se observaron ciclos de dos y tres hilos y un caso de adquisición ordenada sin ciclo. | El detector sigue propietarios y esperas de mutexes. |
+
+## Guion de defensa
+
+1. José arranca el kernel, muestra help, mueve el puntero y ejecuta ticks dos veces. Explica que GRUB entrega la información inicial y el PIT genera las interrupciones que hacen avanzar los ticks.
+2. León ejecuta schedtest y blocktest. Primero enseña el orden ABCABCABC. Luego muestra el paso de un hilo bloqueado a listo. Explica qué guarda un PCB, qué guarda un TCB y por qué el quantum permite alternar hilos.
+3. Romina ejecuta framesinfo, frametest y pagingtest. Explica la diferencia entre reservar un frame físico y mapear una dirección virtual. El resultado esperado es recuperar los frames usados por la prueba.
+4. Paola compara racetest con racetest protected y deadlocktest con deadlocktest safe. Explica qué dato se pierde al actualizar el contador sin exclusión y cómo el orden de adquisición evita un ciclo. Luego escribe una nota en WTEXT, la guarda, reinicia y demuestra que cat lee el mismo contenido.
+
+Para el ensayo prepara una imagen aparte con make run RAMFS_IMAGE=build/defensa.img.
+Guarda el resultado de make test-entrega junto al informe y anota el commit y la
+máquina utilizados para poder repetir la demostración.
