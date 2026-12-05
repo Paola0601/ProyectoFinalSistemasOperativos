@@ -136,7 +136,7 @@ static void cmd_meminfo(const char* arg)
 }
 
 static const char* const window_commands[] = {
-    "echo", "clear", "info", "history", "ls", "mkdir", "touch", "write", "append", "cat", "rm",
+    "echo", "clear", "info", "history", "ls", "mkdir", "touch", "write", "append", "cat", "mv", "rm",
     "fsinfo", "diskinfo", "syncfs", "descargar", "shutdown", "reboot", "reloj", "config", "devices", "ps", "htop", "apps", "spawn", "ticks", "framesinfo", "paginginfo"
 };
 

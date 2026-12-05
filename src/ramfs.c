@@ -40,10 +40,8 @@ static int find(const char* name)
     return RAMFS_NOT_FOUND;
 }
 void ramfs_init(void) { memset(files, 0, sizeof(files)); }
-static int create(const char* name, int directory)
+static int check_parent(const char* name)
 {
-    if (!ramfs_name_valid(name)) return RAMFS_INVALID;
-    if (find(name) >= 0) return RAMFS_EXISTS;
     size_t length = ramfs_parent_length(name);
     if (length) {
         char parent[RAMFS_NAME_MAX + 1];
@@ -53,6 +51,15 @@ static int create(const char* name, int directory)
         if (slot < 0) return slot;
         if (!files[slot].directory) return RAMFS_INVALID;
     }
+    return RAMFS_OK;
+}
+
+static int create(const char* name, int directory)
+{
+    if (!ramfs_name_valid(name)) return RAMFS_INVALID;
+    if (find(name) >= 0) return RAMFS_EXISTS;
+    int result = check_parent(name);
+    if (result != RAMFS_OK) return result;
     for (size_t i = 0; i < RAMFS_MAX_FILES; i++) {
         if (!files[i].used) {
             memset(&files[i], 0, sizeof(files[i]));
@@ -118,6 +125,43 @@ int ramfs_remove(const char* name)
     memset(&files[slot], 0, sizeof(files[slot]));
     return RAMFS_OK;
 }
+static int within(const char* path, const char* source, size_t length)
+{
+    return strlen(path) >= length && !memcmp(path, source, length) &&
+           (path[length] == 0 || path[length] == '/');
+}
+
+void ramfs_rebase_path(char path[RAMFS_NAME_MAX + 1], const char* source, const char* destination)
+{
+    size_t old = strlen(source), next = strlen(destination);
+    if (!within(path, source, old) || next + strlen(path + old) > RAMFS_NAME_MAX) return;
+    char updated[RAMFS_NAME_MAX + 1];
+    memcpy(updated, destination, next);
+    memcpy(updated + next, path + old, strlen(path + old) + 1);
+    memcpy(path, updated, strlen(updated) + 1);
+}
+
+int ramfs_move(const char* source, const char* destination)
+{
+    if (!ramfs_name_valid(source) || !ramfs_name_valid(destination)) return RAMFS_INVALID;
+    int slot = find(source);
+    if (slot < 0) return slot;
+    if (!strcmp(source, destination)) return RAMFS_OK;
+    if (find(destination) >= 0) return RAMFS_EXISTS;
+    size_t old = strlen(source), next = strlen(destination);
+    if (within(destination, source, old)) return RAMFS_INVALID;
+    int parent = check_parent(destination);
+    if (parent != RAMFS_OK) return parent;
+    /* Validar toda la operación antes de actualizar una sola ruta. */
+    for (size_t i = 0; i < RAMFS_MAX_FILES; ++i) {
+        if (!files[i].used || !within(files[i].name, source, old)) continue;
+        if (next + strlen(files[i].name + old) > RAMFS_NAME_MAX) return RAMFS_INVALID;
+    }
+    for (size_t i = 0; i < RAMFS_MAX_FILES; ++i)
+        if (files[i].used) ramfs_rebase_path(files[i].name, source, destination);
+    return RAMFS_OK;
+}
+
 int ramfs_stat(size_t slot, struct ramfs_info* info)
 {
     if (slot >= RAMFS_MAX_FILES || !info) return RAMFS_INVALID;

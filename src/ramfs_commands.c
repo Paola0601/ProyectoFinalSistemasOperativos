@@ -2,6 +2,7 @@
 #include "ramfs_disk.h"
 #include "shell.h"
 #include "console.h"
+#include "desktop.h"
 #include "string.h"
 
 static void report(int result)
@@ -11,6 +12,7 @@ static void report(int result)
     case RAMFS_INVALID: console_line("ERROR: nombre o argumentos invalidos"); break;
     case RAMFS_EXISTS: console_line("ERROR: el archivo ya existe"); break;
     case RAMFS_NOT_FOUND: console_line("ERROR: archivo no encontrado"); break;
+    case RAMFS_IO: console_line("ERROR: fallo de disco. Consulta diskinfo"); break;
     case RAMFS_NOT_EMPTY: console_line("ERROR: carpeta no vacia"); break;
     case RAMFS_FULL: console_line("ERROR: RAMFS lleno (16 archivos)"); break;
     case RAMFS_TOO_LARGE: console_line("ERROR: capacidad insuficiente"); break;
@@ -119,6 +121,20 @@ static void make_directory(const char* args)
     if (single_name(args, name, "Uso: mkdir carpeta"))
         report(ramfs_mkdir(name));
 }
+static void move_file(const char* args)
+{
+    char source[RAMFS_NAME_MAX + 1], destination[RAMFS_NAME_MAX + 1];
+    size_t length = 0;
+    while (args[length] && args[length] != ' ' && args[length] != '\t') {
+        if (length == RAMFS_NAME_MAX) { report(RAMFS_INVALID); return; }
+        source[length] = args[length];
+        length++;
+    }
+    source[length] = 0;
+    if (!length || !single_name(args + length, destination, "Uso: mv origen destino")) return;
+    report(desktop_move_file(source, destination));
+}
+
 int ramfs_commands_init(void)
 {
     static const struct shell_command commands[] = {
@@ -129,6 +145,7 @@ int ramfs_commands_init(void)
         {"write", "reemplaza contenido: write nombre [texto]", write_file},
         {"append", "agrega al final: append nombre [texto]", append_file},
         {"cat", "lee un archivo: cat nombre", read_file},
+        {"mv", "renombra o mueve una entrada: mv origen destino", move_file},
         {"rm", "elimina un archivo: rm nombre", remove_file},
     };
     for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++) {

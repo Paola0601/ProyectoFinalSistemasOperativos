@@ -84,6 +84,14 @@ En TERM, run counter 8 inicia un contador cooperativo, imprime su PID y devuelve
 el prompt. htop muestra los turnos. kill PID cancela el contador.
 Cada turno se despacha mediante la API de contexto del kernel y suma un paso.
 
+En FILES, selecciona una entrada y pulsa F2 para renombrarla o F3 para
+moverla. Para mover, escribe la ruta final completa, por ejemplo apuntes/nota.txt.
+El explorador maximizado ofrece esos mismos botones. Esc cancela el diálogo.
+En la shell, mv origen destino usa la misma operación y sus validaciones.
+La imagen V1 mantiene 16 entradas de hasta 256 bytes por archivo: cada copia
+de datos y su cabecera ya tiene un tamaño y ubicación fijos en el disco.
+Ampliarlas requiere un formato versionado con migración de la imagen existente.
+
 Usa Ctrl+S desde WTEXT o syncfs desde la shell para confirmar el guardado.
 Después de reiniciar con reboot save, cat nombre lee la nota guardada.
 La misma imagen de disco conserva los datos entre ejecuciones de QEMU.

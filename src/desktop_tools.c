@@ -1,5 +1,6 @@
 #include "desktop_tools.h"
 #include "console.h"
+#include "desktop.h"
 #include "process.h"
 #include "ramfs.h"
 #include "ramfs_disk.h"
@@ -220,6 +221,12 @@ void browser_remember(const char* path)
     memcpy(recent_paths[0], path, strlen(path) + 1);
 }
 
+void browser_rebase_recent(const char* source, const char* destination)
+{
+    for (unsigned i = 0; i < RECENT_MAX && recent_paths[i][0]; ++i)
+        ramfs_rebase_path(recent_paths[i], source, destination);
+}
+
 int browser_file_at(const struct desktop_browser* browser, int row, struct ramfs_info* info)
 {
     size_t length = strlen(browser->path);
@@ -270,24 +277,57 @@ static void browser_action(struct desktop_browser* browser, int button)
     }
 }
 
-static void browser_create(struct desktop_browser* browser)
+static void browser_begin_move(struct desktop_browser* browser, enum browser_mode mode)
+{
+    struct ramfs_info info;
+    if (!browser_file_at(browser, browser->selected, &info)) {
+        browser->status = "Selecciona una entrada";
+        return;
+    }
+    memcpy(browser->source, info.name, sizeof(browser->source));
+    browser->name[0] = 0;
+    browser->extra_name_chars = 0;
+    browser->mode = mode;
+    browser->status = 0;
+}
+
+static const char* browser_title(enum browser_mode mode)
+{
+    if (mode == RENAME_ENTRY) return "Nuevo nombre";
+    if (mode == MOVE_ENTRY) return "Nueva ruta completa";
+    return mode == NEW_NOTE ? "Nueva nota" : "Nueva carpeta";
+}
+
+static void browser_apply(struct desktop_browser* browser)
 {
     char path[RAMFS_NAME_MAX + 1];
-    size_t parent = strlen(browser->path), length = strlen(browser->name);
+    int moving = browser->mode == MOVE_ENTRY || browser->mode == RENAME_ENTRY;
+    const char* base = browser->mode == RENAME_ENTRY ? browser->source : browser->path;
+    size_t parent = browser->mode == MOVE_ENTRY ? 0 : browser->mode == RENAME_ENTRY
+                    ? ramfs_parent_length(base) : strlen(base);
+    size_t length = strlen(browser->name);
     if (browser->extra_name_chars || !length || (parent && parent + 1 + length > RAMFS_NAME_MAX)) {
         browser->status = "Nombre vacio o ruta larga";
         return;
     }
-    memcpy(path, browser->path, parent);
+    memcpy(path, base, parent);
     if (parent) path[parent++] = '/';
     memcpy(path + parent, browser->name, length + 1);
-    int result = browser->mode == NEW_NOTE ? ramfs_create(path) : ramfs_mkdir(path);
+    int result = moving ? desktop_move_file(browser->source, path) :
+                 browser->mode == NEW_NOTE ? ramfs_create(path) : ramfs_mkdir(path);
     if (result != RAMFS_OK) {
         browser->status = result == RAMFS_EXISTS ? "El nombre ya existe" :
-            result == RAMFS_FULL ? "RAMFS lleno" : "Nombre o ruta invalida";
+            result == RAMFS_FULL ? "RAMFS lleno" :
+            result == RAMFS_IO ? "Fallo el disco. Revisa diskinfo" :
+            result == RAMFS_NOT_FOUND ? "Origen o carpeta inexistente" : "Nombre o ruta invalida";
         return;
     }
     browser->mode = BROWSE;
+    if (moving) {
+        browser->selected = 0;
+        browser->status = ramfs_disk_available() ? "Movido y guardado" : "Movido en RAM";
+        return;
+    }
     browser->selected = browser_count(browser) - 1;
     browser->status = "Creado en RAMFS";
     if (ramfs_disk_available())
@@ -297,6 +337,10 @@ static void browser_create(struct desktop_browser* browser)
 void browser_key(struct desktop_browser* browser, int key)
 {
     if (browser->mode == BROWSE) {
+        if (key == KEY_RENAME || key == KEY_MOVE) {
+            browser_begin_move(browser, key == KEY_RENAME ? RENAME_ENTRY : MOVE_ENTRY);
+            return;
+        }
         if (key == KEY_UP && browser->selected > 0) browser->selected--;
         if (key == KEY_DOWN && browser->selected + 1 < browser_count(browser)) browser->selected++;
         if (key == '\b') {
@@ -308,12 +352,12 @@ void browser_key(struct desktop_browser* browser, int key)
         return;
     }
     size_t length = strlen(browser->name);
-    if (key == '\n') browser_create(browser);
+    if (key == '\n') browser_apply(browser);
     else if (key == '\b') {
         if (browser->extra_name_chars) browser->extra_name_chars--;
         else if (length) browser->name[length - 1] = 0;
         browser->status = browser->extra_name_chars ? "Nombre demasiado largo" : 0;
-    } else if (key > 32 && key < 127 && key != '/') {
+    } else if (key > 32 && key < 127 && (key != '/' || browser->mode == MOVE_ENTRY)) {
         if (length < RAMFS_NAME_MAX) {
             browser->name[length++] = (char)key;
             browser->name[length] = 0;
@@ -360,6 +404,8 @@ int browser_click(struct desktop_browser* browser, int width, int height, int x,
     if (y >= 61 && y < 86) {
         if (x >= 146 && x < 236) browser_action(browser, 0);
         else if (x >= 248 && x < 358) browser_action(browser, 1);
+        else if (x >= 366 && x < 459) browser_begin_move(browser, RENAME_ENTRY);
+        else if (x >= 470 && x < 558) browser_begin_move(browser, MOVE_ENTRY);
         return -1;
     }
     int visible = wide_rows(height);
@@ -404,13 +450,15 @@ static void browser_wide(const struct desktop_browser* browser, struct surface s
     explorer_button(surface, 10, 130, 110, 0, "Subir un nivel");
     if (browser->mode != BROWSE) {
         surface_text(surface, 149, 78,
-            browser->mode == NEW_NOTE ? "Nueva nota" : "Nueva carpeta", 2, TEXT);
+            browser_title(browser->mode), 2, TEXT);
         surface_fill(surface, 146, 106, w - 168, 28, 0x263d51);
         surface_text(surface, 156, 113, browser->name, 2, TEXT);
-        surface_text(surface, 148, 153, "Enter crea  /  Esc cancela", 1, DIM);
+        surface_text(surface, 148, 153, "Enter confirma  /  Esc cancela", 1, DIM);
     } else {
         explorer_button(surface, 146, 61, 90, 0, "+ Nueva nota");
         explorer_button(surface, 248, 61, 110, 0, "+ Carpeta");
+        explorer_button(surface, 366, 61, 93, 0, "Renombrar");
+        explorer_button(surface, 470, 61, 88, 0, "Mover");
         surface_fill(surface, EXP_SIDEBAR, 94, w - EXP_SIDEBAR, 19, 0x283c4d);
         surface_text(surface, 160, 100, "Nombre", 1, AQUA);
         surface_text(surface, w - 154, 100, "Tipo", 1, AQUA);
@@ -445,10 +493,10 @@ void browser_draw(const struct desktop_browser* browser, struct surface surface)
     surface_fill(surface, 0, 0, surface.width, surface.height, 0x18222f);
     if (browser->mode != BROWSE) {
         surface_text(surface, 4, 8,
-            browser->mode == NEW_NOTE ? "Nombre de la nota (ej. a.txt)" : "Nombre de la carpeta", 1, AQUA);
+            browser_title(browser->mode), 1, AQUA);
         surface_fill(surface, 2, 21, surface.width - 4, 14, 0x263d51);
         surface_text(surface, 4, 25, browser->name, 1, TEXT);
-        surface_text(surface, 4, 46, "Enter crea / Esc cancela", 1, DIM);
+        surface_text(surface, 4, 46, "Enter confirma / Esc cancela", 1, DIM);
     } else {
         surface_fill(surface, 0, 0, surface.width, 14, 0x223a49);
         surface_text(surface, 4, 4,
@@ -470,7 +518,7 @@ void browser_draw(const struct desktop_browser* browser, struct surface surface)
         surface_text(surface, 61, 112, "Carpeta", 1, TEXT);
         surface_text(surface, 124, 112, "Recientes", 1, TEXT);
     }
-    surface_text(surface, 4, 126, browser->status ? browser->status : "Retroceso: subir un nivel", 1, DIM);
+    surface_text(surface, 4, 126, browser->status ? browser->status : "F2 renombra | F3 mueve", 1, DIM);
 }
 
 static void draw_number(struct surface surface, int x, int y, uint32_t number)

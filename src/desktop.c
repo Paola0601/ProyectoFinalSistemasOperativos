@@ -636,6 +636,24 @@ void desktop_start_game(const char* name)
 }
 
 
+int desktop_move_file(const char* source, const char* destination)
+{
+    int result = ramfs_move(source, destination);
+    if (result != RAMFS_OK || !strcmp(source, destination)) return result;
+    if (ramfs_disk_available() && !ramfs_disk_sync()) {
+        (void)ramfs_move(destination, source);
+        return RAMFS_IO;
+    }
+    browser_rebase_recent(source, destination);
+    if (!desktop_active) return RAMFS_OK;
+    for (int i = 0; i < count; ++i) {
+        struct window* w = &windows[order[i]];
+        if (w->app.kind == APP_EDITOR) ramfs_rebase_path(w->title, source, destination);
+        if (w->app.kind == APP_FILES) ramfs_rebase_path(w->app.browser.path, source, destination);
+    }
+    return RAMFS_OK;
+}
+
 int desktop_store_editors(void)
 {
     if (!desktop_active) return 1;
