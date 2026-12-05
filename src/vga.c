@@ -46,6 +46,16 @@ void vga_history_move(int rows)
     vga_redraw();
 }
 
+void vga_history_top(void)
+{
+    vga_history_move((int)history_count);
+}
+
+int vga_history_viewing(void)
+{
+    return view_offset != 0;
+}
+
 void vga_history_live(void)
 {
     if (!view_offset) return;

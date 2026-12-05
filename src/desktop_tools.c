@@ -13,6 +13,9 @@
 #define TERM_CELL_WIDTH 6
 #define TERM_CELL_HEIGHT 10
 #define TERM_PADDING 4
+#define SCROLL_WIDTH 8
+#define SCROLL_TOP 6
+#define SCROLL_THUMB 9
 #define TERM_MAX_COLUMNS (FB_WIDTH / TERM_CELL_WIDTH)
 
 void terminal_scroll(struct desktop_terminal* term, int rows)
@@ -22,6 +25,29 @@ void terminal_scroll(struct desktop_terminal* term, int rows)
     if (next < 0) next = 0;
     if (next > limit) next = limit;
     term->view_offset = next;
+}
+
+static int scroll_range(const struct desktop_terminal* term)
+{
+    return (int)term->page_rows * TERM_CELL_HEIGHT - 5 - SCROLL_THUMB;
+}
+
+void terminal_drag_scroll(struct desktop_terminal* term, int y)
+{
+    int range = scroll_range(term);
+    if (range <= 0) return;
+    int position = y - SCROLL_TOP - SCROLL_THUMB / 2;
+    if (position < 0) position = 0;
+    if (position > range) position = range;
+    term->view_offset = (unsigned)(range - position) * term->scroll_limit / (unsigned)range;
+}
+
+int terminal_scrollbar(struct desktop_terminal* term, int width, int x, int y)
+{
+    if (!term->scroll_limit || x < width - SCROLL_WIDTH || y < SCROLL_TOP ||
+        y >= SCROLL_TOP + scroll_range(term) + SCROLL_THUMB) return 0;
+    terminal_drag_scroll(term, y);
+    return 1;
 }
 
 static void term_put(void* context, char c)
@@ -52,7 +78,9 @@ void terminal_key(struct desktop_terminal* term, int key)
     if (key == KEY_PAGE_DOWN) { terminal_scroll(term, -page); return; }
     if (key == KEY_SCROLL_UP) { terminal_scroll(term, 1); return; }
     if (key == KEY_SCROLL_DOWN) { terminal_scroll(term, -1); return; }
+    if (key == KEY_HOME) { term->view_offset = term->scroll_limit; return; }
     if (key == KEY_UP || key == KEY_DOWN) {
+        if (term->view_offset) { terminal_scroll(term, key == KEY_UP ? 1 : -1); return; }
         if (term->overflow) return;
         term->view_offset = 0;
         const char* line = shell_history_recall(&term->history_offset, term->history_draft,
@@ -132,7 +160,7 @@ static int next_output_line(const struct desktop_terminal* term, unsigned column
 void terminal_draw(struct desktop_terminal* term, struct surface surface)
 {
     surface_fill(surface, 0, 0, surface.width, surface.height, 0x0a0e14);
-    unsigned columns = (surface.width - 2 * TERM_PADDING) / TERM_CELL_WIDTH;
+    unsigned columns = (surface.width - 2 * TERM_PADDING - SCROLL_WIDTH) / TERM_CELL_WIDTH;
     unsigned page = (surface.height - 16) / TERM_CELL_HEIGHT;
     term->page_rows = page;
     struct output_cursor cursor = {0};
@@ -142,8 +170,10 @@ void terminal_draw(struct desktop_terminal* term, struct surface surface)
     term->scroll_limit = limit;
     if (term->view_offset > limit) term->view_offset = limit;
 
-    if (!term->output_size)
-        surface_text(surface, TERM_PADDING, 6, "help: comandos disponibles", 1, DIM);
+    if (!term->output_size) {
+        surface_text(surface, TERM_PADDING, 6, "Escribe help para empezar", 1, DIM);
+        surface_text(surface, TERM_PADDING, 16, "RePag/AvPag: ver salida", 1, DIM);
+    }
     else {
         unsigned first = limit - term->view_offset;
         unsigned end = total - term->view_offset;
@@ -157,16 +187,17 @@ void terminal_draw(struct desktop_terminal* term, struct surface surface)
     }
     int prompt_y = surface.height - TERM_CELL_HEIGHT;
     if (limit) {
-        int rail = (int)page * TERM_CELL_HEIGHT - 5;
-        surface_fill(surface, surface.width - 2, 6, 2, rail, 0x253645);
-        int thumb = (rail - 9) * (limit - term->view_offset) / limit;
-        surface_fill(surface, surface.width - 2, 6 + thumb, 2, 9, AQUA);
+        int range = scroll_range(term);
+        int thumb = range * (limit - term->view_offset) / limit;
+        int x = surface.width - SCROLL_WIDTH;
+        surface_fill(surface, x, SCROLL_TOP, SCROLL_WIDTH, range + SCROLL_THUMB, 0x253645);
+        surface_fill(surface, x + 1, SCROLL_TOP + thumb, SCROLL_WIDTH - 1, SCROLL_THUMB, AQUA);
     }
     if (surface.width >= 400) {
         surface_fill(surface, 0, surface.height - 15, surface.width, 1, 0x253645);
     }
     if (term->view_offset) {
-        surface_text(surface, TERM_PADDING, prompt_y, "Salida anterior | Fin", 1, AQUA);
+        surface_text(surface, TERM_PADDING, prompt_y, "Salida anterior | Fin: volver", 1, AQUA);
         return;
     }
     unsigned input_columns = columns - 3;

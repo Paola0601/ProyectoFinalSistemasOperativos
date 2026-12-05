@@ -4,7 +4,7 @@
 #include "shell.h"
 #include "ramfs.h"
 
-#define TERM_SCROLLBACK_BYTES 4096u
+#define TERM_SCROLLBACK_BYTES 8192u
 #define FILE_ROWS 9
 
 struct desktop_terminal {
@@ -18,6 +18,9 @@ struct desktop_terminal {
 void terminal_key(struct desktop_terminal* term, int key);
 void terminal_scroll(struct desktop_terminal* term, int rows);
 void terminal_draw(struct desktop_terminal* term, struct surface surface);
+/* Devuelve 1 cuando el puntero toma la barra. Arrastrar acepta y fuera de ella. */
+int terminal_scrollbar(struct desktop_terminal* term, int width, int x, int y);
+void terminal_drag_scroll(struct desktop_terminal* term, int y);
 enum browser_mode { BROWSE, NEW_NOTE, NEW_FOLDER };
 struct desktop_browser {
     char path[RAMFS_NAME_MAX + 1], name[RAMFS_NAME_MAX + 1];

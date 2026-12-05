@@ -50,7 +50,7 @@ static const struct launcher icons[] = {
 
 static struct window windows[MAX_WINDOWS];
 static uint32_t surfaces[MAX_WINDOWS][APP_WIDTH * APP_HEIGHT];
-static int order[MAX_WINDOWS], count, moving, fullscreen;
+static int order[MAX_WINDOWS], count, moving, scrolling, fullscreen;
 static int grab_x, grab_y;
 static const char *status;
 static int desktop_active;
@@ -410,6 +410,11 @@ static void body_click(int slot, struct rect area, int x, int y)
     struct desktop_app* app = &windows[slot].app;
     struct rect body = content_rect(slot, area);
     if (!in_rect(x, y, body.x, body.y, body.width, body.height)) return;
+    if (app->kind == APP_TERM && terminal_scrollbar(&app->terminal, body.width,
+                                                  x - body.x, y - body.y)) {
+        scrolling = slot;
+        return;
+    }
     if (app->kind == APP_SETTINGS) {
         settings_click(&app->settings, x - body.x, y - body.y);
         return;
@@ -519,7 +524,7 @@ static void desktop_run(enum app_kind initial)
     seed_files();
     memset(windows, 0, sizeof(windows));
     count = 0;
-    moving = fullscreen = -1;
+    moving = scrolling = fullscreen = -1;
     status = mouse_available() ? 0 : "Raton no detectado. Esc vuelve.";
     keyboard_desktop_mode(1);
     struct mouse_state mouse = mouse_sample();
@@ -538,10 +543,17 @@ static void desktop_run(enum app_kind initial)
         mouse = mouse_sample();
         if (mouse.left_presses != seen_click) {
             seen_click = mouse.left_presses;
-            moving = -1;
+            moving = scrolling = -1;
             if (!click(mouse.click_x, mouse.click_y)) break;
         }
         scroll_under_mouse(mouse);
+        if (scrolling >= 0) {
+            struct rect body = content_rect(scrolling, window_rect(scrolling));
+            int held = mouse.buttons & 1;
+            int y = held ? mouse.y : mouse.release_y;
+            terminal_drag_scroll(&windows[scrolling].app.terminal, y - body.y);
+            if (!held) scrolling = -1;
+        }
         if (moving >= 0) {
             struct window *w = &windows[moving];
             int held = mouse.buttons & 1;

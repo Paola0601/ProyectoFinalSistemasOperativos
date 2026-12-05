@@ -27,6 +27,8 @@ enum vga_color {
 void vga_redraw(void);
 /* Avanza por la salida anterior. Un valor positivo retrocede. */
 void vga_history_move(int rows);
+void vga_history_top(void);
+int vga_history_viewing(void);
 void vga_history_live(void);
 void vga_init(void);
 void vga_clear(void);

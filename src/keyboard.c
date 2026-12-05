@@ -97,6 +97,7 @@ void keyboard_on_irq(void)
         if (sc == 0x49) enqueue(KEY_PAGE_UP);
         if (sc == 0x51) enqueue(KEY_PAGE_DOWN);
         if (sc == 0x4F) enqueue(KEY_END);
+        if (sc == 0x47) enqueue(KEY_HOME);
         if (desktop_keys) {
             switch (sc) {
             case 0x4B: enqueue(KEY_LEFT); break;

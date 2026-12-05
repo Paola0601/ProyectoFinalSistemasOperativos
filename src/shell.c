@@ -217,7 +217,12 @@ static int shell_read_line(void)
         if (c == KEY_PAGE_DOWN) { vga_history_move(-20); continue; }
         if (c == KEY_SCROLL_UP) { vga_history_move(1); continue; }
         if (c == KEY_SCROLL_DOWN) { vga_history_move(-1); continue; }
+        if (c == KEY_HOME) { vga_history_top(); continue; }
         if (c == KEY_END) { vga_history_live(); continue; }
+        if ((c == KEY_UP || c == KEY_DOWN) && vga_history_viewing()) {
+            vga_history_move(c == KEY_UP ? 1 : -1);
+            continue;
+        }
         if (c >= 128 && c != KEY_UP && c != KEY_DOWN) continue;
         vga_history_live();
 
@@ -292,7 +297,7 @@ void shell_run(uint32_t mbi)
     console_line("miniOS v" MINIOS_VERSION);
     console_color(VGA_LIGHT_GREY, VGA_BLACK);
     console_line("Escribe 'help' para ver los comandos disponibles.");
-    console_line("Salida anterior: RePag/AvPag o rueda. Fin vuelve abajo.");
+    console_line("Salida anterior: RePag/AvPag, Inicio/Fin o rueda.");
     console_putc('\n');
 
     for (;;) {

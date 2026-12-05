@@ -36,7 +36,9 @@ pantalla a esa cuadrícula. La consola VGA sigue disponible en el menú de GRUB.
 3. Pulsa **↑** para recuperar un comando, edítalo y ejecútalo. **↓** vuelve al
    comando más nuevo y luego al borrador. `history` lista hasta 16 entradas
    compartidas por TERM y la shell. **RePág/AvPág**, **Mayús+↑/↓** y la rueda
-   conservan su función de desplazamiento de la salida.
+   permiten desplazarte por la salida. **Inicio** lleva al primer bloque y
+   **Fin** vuelve al prompt. Mientras lees la salida, las flechas avanzan línea
+   por línea. En TERM también puedes arrastrar la barra a la derecha.
 4. Cierra los juegos. Abre **WTEXT** o crea una nota desde **FILES**. Escribe
    texto. **Ctrl+S** guarda el archivo. Desde TERM o desde la shell, consúltalo
    con `cat FILE.TXT` o `cat nombre.txt`, según el archivo editado.
