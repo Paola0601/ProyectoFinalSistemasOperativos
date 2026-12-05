@@ -2,6 +2,7 @@
 CC      := gcc
 CXX     := g++
 LD      := ld
+OBJCOPY  ?= objcopy
 GRUB    ?= grub-mkrescue
 QEMU    ?= qemu-system-i386
 PYTHON  ?= python3
@@ -33,7 +34,8 @@ CXX_SOURCES := $(wildcard $(SRC)/*.cpp)
 ASM_SOURCES := $(wildcard $(SRC)/*.S)
 OBJECTS     := $(patsubst $(SRC)/%.c,$(BUILD)/%.o,$(C_SOURCES)) \
                $(patsubst $(SRC)/%.cpp,$(BUILD)/%.o,$(CXX_SOURCES)) \
-               $(patsubst $(SRC)/%.S,$(BUILD)/%.o,$(ASM_SOURCES))
+               $(patsubst $(SRC)/%.S,$(BUILD)/%.o,$(ASM_SOURCES)) \
+               $(BUILD)/usuario_blob.o
 
 ifeq ($(FREEDOOM),1)
 override CPPFLAGS += -DMINIOS_DOOM
@@ -87,6 +89,16 @@ $(BUILD)/doom_engine.o: platform/doom/engine.c $(DOOM_HEADER) Makefile | $(BUILD
 $(BUILD)/doom_platform.o: platform/doom/minios.c $(DOOM_HEADER) Makefile | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -isystem "$(DOOM_ASSETS)" -c $< -o $@
 endif
+
+$(BUILD)/usuario_programa.o: programas/usuario.S Makefile | $(BUILD)
+	$(CC) $(ASFLAGS) -c $< -o $@
+
+$(BUILD)/usuario.elf: $(BUILD)/usuario_programa.o programas/usuario.ld
+	$(LD) -m elf_i386 -T programas/usuario.ld -nostdlib -o $@ $<
+
+$(BUILD)/usuario_blob.o: $(BUILD)/usuario.elf
+	cd "$(BUILD)" && $(OBJCOPY) -I binary -O elf32-i386 -B i386 \
+		--rename-section .data=.rodata,alloc,load,readonly,data,contents usuario.elf usuario_blob.o
 
 $(BUILD)/task_context_demo.o: tests/task_context_demo.cpp Makefile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
@@ -225,7 +237,7 @@ doom-check: $(ISO)
 
 .PHONY: test-entrega test-api
 test-entrega: test-api test-contexto test-scheduler test-bloqueo test-sincronizacion \
-             test-deadlocks test-procesos test-gui test-storage test-session test-tftp test-move test-net
+             test-deadlocks test-procesos test-gui test-storage test-session test-tftp test-move test-net test-user
 	grub-file --is-x86-multiboot2 "$(KERNEL)"
 	@echo "PASS entrega: kernel Multiboot2 y pruebas de QEMU"
 
@@ -243,3 +255,7 @@ test-net: $(ISO)
 
 test-internet: $(ISO)
 	$(PYTHON) tests/qemu_net.py "$(QEMU)" "$(ISO)" --internet
+
+.PHONY: test-user
+test-user: $(ISO)
+	$(PYTHON) tests/qemu_user.py "$(QEMU)" "$(ISO)"

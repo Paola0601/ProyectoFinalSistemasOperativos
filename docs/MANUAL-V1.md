@@ -126,6 +126,23 @@ No escribir PID_REAL literalmente. wait PID consulta salida y kill PID solicita
 terminacion de un proceso preparado/bloqueado. Buzones de cuatro mensajes de
 hasta 47 bytes; los errores no se solucionan truncando el mensaje.
 
+## Demo ELF32 en modo usuario
+
+    userdemo
+    userdemo fallo
+    userdemo tiempo
+
+El primer comando carga el ELF de programas/usuario.S en un directorio de
+páginas propio y ejecuta write y exit con la puerta 0x80. El segundo provoca
+un fallo de página sobre una dirección nula. El tercero comprueba que el PIT
+devuelve el control si el programa agota un segundo. Los tres vuelven a la
+shell y liberan los frames de la demo.
+
+El ELF se incluye al compilar el kernel y se ejecuta de forma síncrona.
+La demo tiene código y pila de usuario, una página de guarda y acceso de
+supervisor a los mapeos del kernel. Los demás programas internos conservan
+su modelo de PCB y TCB en el kernel.
+
 ## Otras comprobaciones del proyecto
 
     ticks

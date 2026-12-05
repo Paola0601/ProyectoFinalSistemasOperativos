@@ -83,7 +83,7 @@ Ejecuta make test-entrega para repetir los casos de la versión que presentes.
 
 1. José arranca el kernel, muestra help, mueve el puntero y ejecuta ticks dos veces. Explica que GRUB entrega la información inicial y el PIT genera las interrupciones que hacen avanzar los ticks.
 2. León ejecuta schedtest y blocktest. Primero enseña el orden ABCABCABC. Luego muestra el paso de un hilo bloqueado a listo. Explica qué guarda un PCB, qué guarda un TCB y por qué el quantum permite alternar hilos.
-3. Romina ejecuta framesinfo, frametest y pagingtest. Explica la diferencia entre reservar un frame físico y mapear una dirección virtual. El resultado esperado es recuperar los frames usados por la prueba.
+3. Romina ejecuta framesinfo, frametest y pagingtest. Explica la diferencia entre reservar un frame físico y mapear una dirección virtual. El resultado esperado es recuperar los frames usados por la prueba. Con userdemo fallo puede enseñar que se termina la demo de usuario por una página ausente y que la shell sigue atendiendo.
 4. Paola compara racetest con racetest protected y deadlocktest con deadlocktest safe. Explica qué dato se pierde al actualizar el contador sin exclusión y cómo el orden de adquisición evita un ciclo. Luego escribe una nota en WTEXT, la guarda, reinicia y demuestra que cat lee el mismo contenido.
 
 Para el ensayo prepara una imagen aparte con make run RAMFS_IMAGE=build/defensa.img.

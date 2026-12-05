@@ -10,7 +10,7 @@
 #ifndef __ASSEMBLER__
 #include "types.h"
 
-/* Marco CPL 0. PUSHAL, vector y error normalizados, marco de retorno de la CPU. */
+/* Prefijo comun del marco. La CPU apila ESP y SS al cruzar desde CPL 3. */
 struct interrupt_frame {
     uint32_t edi, esi, ebp, esp_at_pushal, ebx, edx, ecx, eax;
     uint32_t vector, error_code;
@@ -25,7 +25,7 @@ _Static_assert(__builtin_offsetof(struct interrupt_frame, cs) == 44, "CS");
 _Static_assert(__builtin_offsetof(struct interrupt_frame, eflags) == 48, "EFLAGS");
 _Static_assert(sizeof(struct interrupt_frame) == 52, "Marco CPL 0");
 
-void exception_dispatch(const struct interrupt_frame* frame);
+void exception_dispatch(struct interrupt_frame* frame);
 #endif
 
 #endif

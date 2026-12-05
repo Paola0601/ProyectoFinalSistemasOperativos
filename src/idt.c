@@ -32,6 +32,12 @@ void idt_set_gate(unsigned vector, void (*handler)(void))
     };
 }
 
+void idt_set_user_gate(unsigned vector, void (*handler)(void))
+{
+    idt_set_gate(vector, handler);
+    idt[vector].attributes |= 0x60;
+}
+
 void idt_init(void)
 {
     for (size_t i = 0; i < X86_EXCEPTION_COUNT; i++) {

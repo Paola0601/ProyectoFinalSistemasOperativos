@@ -20,6 +20,7 @@
 #include "process.h"
 #include "framebuffer.h"
 #include "minios_doom.h"
+#include "usermode.h"
 
 #define MULTIBOOT2_BOOTLOADER_MAGIC 0x36D76289u
 
@@ -56,6 +57,7 @@ void kmain(uint32_t magic, uint32_t mbi)
 
     gdt_init();
     idt_init();
+    usermode_init();
 
 #if defined(MINIOS_TEST_INT3)
     __asm__ volatile ("int3");

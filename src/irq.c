@@ -6,6 +6,7 @@
 #include "scheduler.h"
 #include "mouse.h"
 #include "framebuffer.h"
+#include "usermode.h"
 
 extern void (*const irq_stubs[16])(void);
 
@@ -28,5 +29,5 @@ void irq_dispatch(uint32_t irq)
     if (irq == 1) keyboard_on_irq();
     if (irq == 12) mouse_on_irq();
     pic_eoi(irq);
-    if (irq == 0) scheduler_on_timer();
+    if (irq == 0) { usermode_timer(); scheduler_on_timer(); }
 }

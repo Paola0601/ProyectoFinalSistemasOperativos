@@ -10,6 +10,7 @@
 #include "ramfs_disk.h"
 #include "power.h"
 #include "process.h"
+#include "usermode.h"
 #include "minios_doom.h"
 #include "local_download.h"
 #include "net_dns.h"
@@ -295,6 +296,7 @@ void shell_run(uint32_t mbi)
         {"devices", "enumera dispositivos y sus controladores", system_devices_command},
         {"history", "muestra los ultimos comandos (arriba/abajo recuperan)", cmd_history},
         {"desktop", "abre el escritorio grafico (Esc regresa)", desktop_command},
+        {"userdemo", "ejecuta una demostracion ELF32 en anillo 3", usermode_command},
         {"doom", "abre Freedoom si fue incluido al arrancar", cmd_doom},
         {"help", "muestra esta ayuda", cmd_help},
         {"clear", "limpia la pantalla", cmd_clear},

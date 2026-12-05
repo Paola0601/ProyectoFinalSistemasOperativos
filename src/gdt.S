@@ -1,12 +1,17 @@
 #include "gdt.h"
 
-.section .rodata
+.section .data
 .balign 8
 gdt:
     .quad 0
     /* Segmentos planos de 32 bits, DPL 0, con el bit accessed ya puesto. */
     .quad 0x00CF9B000000FFFF
     .quad 0x00CF93000000FFFF
+    .quad 0x00CFFB000000FFFF
+    .quad 0x00CFF3000000FFFF
+.global gdt_user_tss
+gdt_user_tss:
+    .quad 0
 gdt_end:
 gdt_pointer:
     .word gdt_end - gdt - 1
