@@ -23,7 +23,11 @@ mb2_header_end:
 .section .bss
 .align 16
 stack_bottom:
+#ifdef MINIOS_DOOM
+    .skip 65536
+#else
     .skip 16384
+#endif
 stack_top:
 
 .section .text

@@ -35,6 +35,14 @@ OBJECTS     := $(patsubst $(SRC)/%.c,$(BUILD)/%.o,$(C_SOURCES)) \
                $(patsubst $(SRC)/%.cpp,$(BUILD)/%.o,$(CXX_SOURCES)) \
                $(patsubst $(SRC)/%.S,$(BUILD)/%.o,$(ASM_SOURCES))
 
+ifeq ($(FREEDOOM),1)
+override CPPFLAGS += -DMINIOS_DOOM
+DOOM_HEADER := $(DOOM_ASSETS)/PureDOOM.h
+DOOM_WAD := $(DOOM_ASSETS)/freedoom2.wad
+DOOM_NOTICES := $(DOOM_ASSETS)/PureDOOM-LICENSE.txt $(DOOM_ASSETS)/freedoom-COPYING.txt
+OBJECTS += $(BUILD)/doom_engine.o $(BUILD)/doom_platform.o
+endif
+
 ifeq ($(TASK_CONTEXT_DEMO),1)
 OBJECTS += $(BUILD)/task_context_demo.o $(BUILD)/task_context_registers.o
 endif
@@ -71,6 +79,14 @@ $(BUILD)/%.o: $(SRC)/%.cpp Makefile | $(BUILD)
 
 $(BUILD)/%.o: $(SRC)/%.S Makefile | $(BUILD)
 	$(CC) $(CPPFLAGS) $(ASFLAGS) $(DEPFLAGS) -c $< -o $@
+
+ifeq ($(FREEDOOM),1)
+$(BUILD)/doom_engine.o: platform/doom/engine.c $(DOOM_HEADER) Makefile | $(BUILD)
+	$(CC) $(filter-out -mgeneral-regs-only -Wall -Wextra,$(CFLAGS)) -mfpmath=387 -mno-sse -fwrapv -fno-strict-aliasing -isystem "$(DOOM_ASSETS)" -c $< -o $@
+
+$(BUILD)/doom_platform.o: platform/doom/minios.c $(DOOM_HEADER) Makefile | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -isystem "$(DOOM_ASSETS)" -c $< -o $@
+endif
 
 $(BUILD)/task_context_demo.o: tests/task_context_demo.cpp Makefile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
@@ -135,11 +151,15 @@ test-procesos:
 	$(MAKE) BUILD=$(BUILD)/procesos PROCESS_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_PROCESSES" iso
 	$(PYTHON) tests/qemu_processes.py "$(QEMU)" "$(BUILD)/procesos/miniOS.iso" 128M --check-process
 
-$(ISO): $(KERNEL) boot/grub/grub.cfg
+$(ISO): $(KERNEL) boot/grub/grub.cfg $(DOOM_WAD) $(DOOM_NOTICES)
 	@rm -rf $(ISODIR)
 	@mkdir -p $(ISODIR)/boot/grub
 	@cp $(KERNEL) $(ISODIR)/boot/kernel.elf
 	@cp boot/grub/grub.cfg $(ISODIR)/boot/grub/grub.cfg
+ifeq ($(FREEDOOM),1)
+	@cp "$(DOOM_WAD)" "$(DOOM_ASSETS)/PureDOOM-LICENSE.txt" \
+		"$(DOOM_ASSETS)/freedoom-COPYING.txt" $(ISODIR)/boot/
+endif
 	$(GRUB) -o $@ $(ISODIR)
 	@echo "==> ISO arrancable: $@"
 
@@ -185,3 +205,17 @@ test-session: $(ISO)
 .PHONY: test-tftp
 test-tftp: $(ISO)
 	$(PYTHON) tests/qemu_tftp.py "$(QEMU)" "$(ISO)"
+
+DOOM_CACHE := $(abspath $(BUILD)/externos)
+.PHONY: run-doom test-doom doom-assets doom-check
+doom-assets:
+	$(PYTHON) tools/prepare_freedoom.py "$(DOOM_CACHE)"
+
+run-doom: doom-assets
+	$(MAKE) BUILD="$(BUILD)/doom" FREEDOOM=1 DOOM_ASSETS="$(DOOM_CACHE)" run
+
+test-doom: doom-assets
+	$(MAKE) BUILD="$(BUILD)/doom" FREEDOOM=1 DOOM_ASSETS="$(DOOM_CACHE)" doom-check
+
+doom-check: $(ISO)
+	$(PYTHON) tests/qemu_doom.py "$(QEMU)" "$(ISO)"

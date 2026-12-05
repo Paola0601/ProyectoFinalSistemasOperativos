@@ -148,7 +148,8 @@ del repositorio. Validación en QEMU x86 TCG, 128 MiB.
 - La interfaz se inspira en la composición de la captura. Mantiene 4:3,
   azul petróleo, iconos de aplicación y documento arriba, barra oscura
   inferior y títulos azul/gris. El fondo original es un paisaje pixelado
-  de montañas y un planeta. DOOM muestra su estado pendiente. FLAP es un juego pequeño propio.
+  de montañas y un planeta. El icono DOOM abre Freedoom al arrancar con
+  `make run-doom`. FLAP es un juego pequeño propio.
 
 ## Orden de ampliación
 
@@ -159,7 +160,7 @@ del repositorio. Validación en QEMU x86 TCG, 128 MiB.
 | 3 | Ring 3, llamadas al sistema y cargador ELF32. Información de sistema ampliada. | Pendiente. Después de definir las páginas de usuario y la ABI. Empezar con una biblioteca C mínima para las apps propias y evaluar Newlib tras disponer de syscalls de archivos, memoria y consola. La shell actual ofrece info, meminfo y ps. |
 | 4 | Pipes anónimas, FIFO con nombre y memoria compartida acotada. | Parcial por los buzones FIFO y las colas de espera existentes. El VFS y los espacios de usuario definen el ciclo de vida y los permisos. |
 | 5 | CHIP-8 y BASIC. | Pendiente. FLAP ya usa las ventanas del escritorio. CHIP-8 necesita ROMs autorizadas. BASIC queda con líneas numeradas, A–Z, LET, PRINT, GOTO, IF, INPUT y END, además de NEW, RUN, HELP y EXIT. El script actual admite print/sleep/send/recv/exit. |
-| 6 | Port de DOOM y dos instancias. | Pendiente. Evaluar reproducibilidad de doomgeneric, licencia y datos permitidos, recursos por instancia y adaptación a la interfaz de tiempo, entrada, archivos y dibujo. |
+| 6 | Freedoom Phase 2. | Probado con PureDOOM en modo exclusivo. Una partida por sesión y regreso al escritorio con F10. |
 | 7 | PCI/BAR, red, ICMP y eco UDP local; bocina y audio. | Pendiente. Elegir un dispositivo de red emulado y probar contra un entorno local. Bocina con melodía breve. AC’97 y depuración remota quedan como experimentos opcionales. |
 
 ## Evidencia

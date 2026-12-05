@@ -7,6 +7,10 @@ enum { KEY_LEFT = 128, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_SAVE, KEY_FULLSCREEN, KE
        KEY_SCROLL_UP, KEY_SCROLL_DOWN, KEY_HOME };
 /* Habilita teclas de escritorio, descarta eventos de la vista anterior. */
 void keyboard_desktop_mode(int enabled);
+#ifdef MINIOS_DOOM
+/* En modo exclusivo entrega bytes PS/2 para distinguir presion y liberacion. */
+void keyboard_scan_mode(int enabled);
+#endif
 void keyboard_init(void);
 void keyboard_on_irq(void);
 /* Retorna -1 si la cola esta vacia. Preserva IF. */

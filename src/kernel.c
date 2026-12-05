@@ -19,6 +19,7 @@
 #include "deadlock_demo.h"
 #include "process.h"
 #include "framebuffer.h"
+#include "minios_doom.h"
 
 #define MULTIBOOT2_BOOTLOADER_MAGIC 0x36D76289u
 
@@ -109,6 +110,7 @@ void kmain(uint32_t magic, uint32_t mbi)
     }
 
     if (fb_init(mbi)) vga_clear();
+    minios_doom_mount(mbi);
 
     // Temporizador e interrupciones de Jose
     if (pit_commands_init() != SHELL_REGISTER_OK) {

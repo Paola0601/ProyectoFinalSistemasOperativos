@@ -49,6 +49,19 @@ static int extended;
 static unsigned pause_bytes;
 
 static int desktop_keys, control_pressed;
+#ifdef MINIOS_DOOM
+static int scan_mode;
+
+void keyboard_scan_mode(int enabled)
+{
+    uint32_t flags = irq_save();
+    scan_mode = enabled;
+    tail = head;
+    extended = pause_bytes = 0;
+    shift_pressed = control_pressed = caps_key_down = 0;
+    irq_restore(flags);
+}
+#endif
 
 void keyboard_desktop_mode(int enabled)
 {
@@ -85,6 +98,9 @@ void keyboard_on_irq(void)
         pause_bytes = 0;
         return;
     }
+#ifdef MINIOS_DOOM
+    if (scan_mode) { enqueue(sc); return; }
+#endif
     if (pause_bytes) { --pause_bytes; return; }
     if (sc == 0xE1) { pause_bytes = 5; return; }
     if (sc == 0xE0) { extended = 1; return; }

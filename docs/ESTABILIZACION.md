@@ -98,6 +98,26 @@ entradas totales para archivos y directorios. Un nombre existente, transferencia
 incompleta o volumen lleno termina con un error. La aplicación admite un bloque
 TFTP completo para este tamaño.
 
+## Jugar Freedoom
+
+Desde Ubuntu/WSL, ejecuta `make run-doom`. La primera ejecución descarga
+la versión fijada del motor PureDOOM y Freedoom Phase 2, verifica sus SHA-256
+y deja los archivos en `build/externos`. GRUB monta el WAD como un módulo
+de solo lectura del miniOS. El código de la integración está en
+`platform/doom` y las licencias se incluyen en la ISO opcional.
+
+En el prompt de miniOS escribe `doom`, o entra a `desktop` y abre el icono
+**DOOM**. **Flechas** para moverte y girar, **Ctrl** para disparar,
+**Espacio** para usar, **Esc** para el menú y **F10** para volver a miniOS.
+Abrirlo de nuevo después de F10 reanuda la partida. Si sales desde el menú
+del motor, reinicia miniOS para comenzar otra. El juego usa el teclado y
+la pantalla de forma exclusiva, sin audio ni guardado de partidas.
+
+`make test-doom` comprueba un nivel, el movimiento de cámara por teclado y
+el retorno al escritorio y a la shell. La partida usa los mapas de
+[Freedoom Phase 2](https://github.com/freedoom/freedoom/releases/tag/v0.13.0)
+y el motor [PureDOOM](https://github.com/Daivuk/PureDOOM/tree/355cfbd16fac119718879239336ee2ea408886bd).
+
 ## Pruebas y próximos pasos
 
 ```sh
@@ -114,7 +134,7 @@ make test-contexto test-scheduler test-bloqueo test-sincronizacion test-deadlock
   Un navegador necesitaría además TCP, HTTP y TLS para HTTPS.
 - **Aplicaciones.** Hay IPC con buzones en los programas de consola. El paso
   siguiente para binarios externos es ELF, anillo 3 y llamadas al sistema. FAT32,
-  DOOM, CHIP-8 y sonido siguen en el plan de ampliación.
+  CHIP-8 y sonido siguen en el plan de ampliación.
 
 Fuentes técnicas: [Opciones de QEMU](https://www.qemu.org/docs/master/system/invocation.html),
 [emulación NE2000 de QEMU](https://github.com/qemu/qemu/blob/master/hw/net/ne2000.c)

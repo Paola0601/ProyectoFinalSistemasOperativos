@@ -9,6 +9,7 @@
 #include "desktop.h"
 #include "ramfs_disk.h"
 #include "power.h"
+#include "minios_doom.h"
 #include "local_download.h"
 #include "system_ui.h"
 #include "session.h"
@@ -116,6 +117,14 @@ static void cmd_info(const char* arg)
     console_hex(boot_mbi);
     console_putc('\n');
     console_line("Kernel         : cargado en 0x100000 (1 MB)");
+}
+
+static void cmd_doom(const char* arg)
+{
+    if (*arg) { console_line("Uso: doom"); return; }
+    const char* error = minios_doom_play();
+    vga_redraw();
+    if (error) console_line(error);
 }
 
 /* Consulta nuevamente el mapa que GRUB entrego durante el arranque. */
@@ -278,6 +287,7 @@ void shell_run(uint32_t mbi)
         {"devices", "enumera dispositivos y sus controladores", system_devices_command},
         {"history", "muestra los ultimos comandos (arriba/abajo recuperan)", cmd_history},
         {"desktop", "abre el escritorio grafico (Esc regresa)", desktop_command},
+        {"doom", "abre Freedoom si fue incluido al arrancar", cmd_doom},
         {"help", "muestra esta ayuda", cmd_help},
         {"clear", "limpia la pantalla", cmd_clear},
         {"echo", "imprime el texto indicado (ej: echo hola mundo)", cmd_echo},

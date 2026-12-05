@@ -5,6 +5,7 @@
 #include "console.h"
 #include "keyboard.h"
 #include "mouse.h"
+#include "minios_doom.h"
 #include "pit.h"
 #include "serial.h"
 #include "string.h"
@@ -158,7 +159,7 @@ static void draw_icon(struct surface s, const struct launcher *icon)
         for (int dx = 0; dx < 8; dx++)
             surface_fill(s, x - 3 + dx, y + 9 - (7 - dx) / 2, 1, 8 - dx, 0xdfeceb);
     }
-    if (icon->kind == APP_PENDING) surface_fill(s, x + 6, y + 14, 3, 3, 0xe7ba71);
+    if (icon->kind == APP_PENDING && !minios_doom_available()) surface_fill(s, x + 6, y + 14, 3, 3, 0xe7ba71);
     int label_x = x - (int)strlen(icon->label) * 3;
     surface_text(s, label_x + 1, y + 23, icon->label, 1, 0x12303a);
     surface_text(s, label_x, y + 22, icon->label, 1, WHITE);
@@ -479,7 +480,7 @@ static int click(int x, int y)
     }
     for (unsigned i = 0; i < sizeof(icons)/sizeof(icons[0]); i++)
         if (in_rect(x, y, icons[i].x - 25, icons[i].y, 51, 33)) {
-            if (icons[i].kind == APP_PENDING) status = "DOOM pendiente";
+            if (icons[i].kind == APP_PENDING) status = minios_doom_play();
             else open_window(icons[i].kind, icons[i].title);
             break;
         }
