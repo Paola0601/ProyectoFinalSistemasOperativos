@@ -102,7 +102,7 @@ void htop(const char* args)
         process_summary p;
         if (!process_summary_at(slot, &p)) continue;
         number(p.pid); console_putc(' '); console_write(p.name);
-        console_write(p.game ? " juego-kernel " : " hilo-kernel ");
+        console_write(p.game ? " juego-kernel " : p.background ? " fondo-kernel " : " hilo-kernel ");
         console_write(p.state); console_putc(' '); number(p.ticks);
         console_putc(' '); number(p.turns); console_putc('\n');
     }
@@ -156,6 +156,30 @@ void ipc(const char* args)
     report(processes::send(pid,message));
 }
 }
+extern "C" void process_background_run(const char* args)
+{
+    char program[16], n[8];
+    const char* rest = token(args, program, sizeof(program));
+    const char* end = rest ? token(rest, n, sizeof(n)) : nullptr;
+    uint32_t steps;
+    if (!end || *end || strcmp(program, "counter") ||
+        !processes::detail::parse_number(n, steps, 20) || !steps) {
+        console_line("Uso en TERM: run counter N (1..20)");
+        return;
+    }
+    uint32_t pid = processes::create_counter_background(steps);
+    if (!pid) { console_line("ERROR: sin espacio para otro proceso"); return; }
+    console_write("Contador en segundo plano, PID ");
+    number(pid); console_putc('\n');
+}
+
+extern "C" void process_background_kill(const char* args)
+{
+    uint32_t pid;
+    if (!pid_arg(args, pid)) { console_line("Uso: kill PID"); return; }
+    report(processes::terminate_background(pid));
+}
+
 extern "C" int process_commands_init(void)
 {
     static const shell_command commands[]={

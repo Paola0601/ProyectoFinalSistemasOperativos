@@ -9,6 +9,7 @@
 #include "desktop.h"
 #include "ramfs_disk.h"
 #include "power.h"
+#include "process.h"
 #include "minios_doom.h"
 #include "local_download.h"
 #include "system_ui.h"
@@ -161,6 +162,8 @@ static void shell_execute(char* cmdline, int in_window)
         }
     }
 
+    if (in_window && !strcmp(cmd, "run")) { process_background_run(arg); return; }
+    if (in_window && !strcmp(cmd, "kill")) { process_background_kill(arg); return; }
     if (in_window && !(strcmp(cmd, "start") == 0 && desktop_game_name(arg))) {
         if (strcmp(cmd, "help") == 0) {
             if (*arg) { cmd_help(arg); return; }
@@ -169,7 +172,7 @@ static void shell_execute(char* cmdline, int in_window)
                 console_write(window_commands[i]);
                 console_putc(i % 4 == 3 ? '\n' : ' ');
             }
-            console_line("\nstart brick | snake | flap\nPara run/start de consola, sal con Esc.");
+            console_line("\nstart brick | snake | flap\nrun counter N | kill PID | htop");
             return;
         }
         int allowed = 0;

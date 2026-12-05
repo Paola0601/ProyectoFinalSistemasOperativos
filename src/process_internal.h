@@ -17,6 +17,7 @@ struct Record {
     bool stop = false;
     bool finished_recorded = false;
     uint32_t last_progress = 0;
+    uint32_t next_turn = 0;
     uint32_t cpu_ticks = 0;
     uint32_t dispatches = 0;
     uint32_t amount = 1;

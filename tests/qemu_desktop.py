@@ -530,6 +530,39 @@ def assert_duplicate_games(vm):
     assert int(rows[0][2]) > int(rows[1][2]) > 0, rows
 
 
+def assert_background(vm):
+    vm.wait_serial(b"miniOS> ")
+    vm.type("desktop\n")
+    vm.wait_serial(b"[desktop] activo")
+    vm.absolute = True
+    vm.click(112, 460)
+    vm.type("run counter 20\n")
+    vm.type("run counter 4\n")
+    vm.type("start snake\n")
+    vm.click(112, 460)
+    vm.type("start brick\n")
+    vm.click(112, 460)
+    vm.type("kill 100\n")
+    vm.type("touch fondo\n")
+    vm.type("htop\n")
+    frame = vm.capture()
+    assert pixel(frame, 368, 102) == GRAY
+    assert pixel(frame, 114, 184) == GRAY
+    assert pixel(frame, 317, 292) == BLUE
+    time.sleep(1.5)
+    vm.key("esc")
+    vm.wait_serial(b"[desktop] de vuelta en la consola.")
+    vm.type("htop\n")
+    vm.wait_serial(b"counter fondo-kernel Exited")
+    rows = re.findall(rb"^(\d+) counter fondo-kernel (Killed|Exited) \d+ (\d+)$",
+                      vm.serial.read_bytes(), re.M)
+    by_pid = {pid: (state, int(turns)) for pid, state, turns in rows}
+    assert by_pid[b"100"][0] == b"Killed"
+    assert by_pid[b"101"] == (b"Exited", 4)
+    vm.type("ls\n")
+    vm.wait_serial(b"fondo  0 bytes")
+
+
 def assert_relative_mouse(vm):
     vm.wait_serial(b"miniOS> ")
     vm.type("desktop\n")
@@ -595,6 +628,8 @@ def main(qemu, iso):
     print("PASS salida anterior: consola, TERM, teclas, rueda y borrador intacto")
     run_guest(qemu, iso, assert_duplicate_games, "duplicate-games-serial.log")
     print("PASS juegos: dos PID independientes, TERM activa y cierre selectivo")
+    run_guest(qemu, iso, assert_background, "procesos-fondo.log")
+    print("PASS TERM: dos juegos y dos tareas de fondo, cancelar una y editar archivos")
     run_guest(qemu, iso, assert_recovery, "recovery-serial.log")
     print("PASS recuperacion: misma ISO, VGA de texto y shell operativa")
     run_guest(qemu, iso, assert_relative_mouse, "relative-mouse-serial.log", vmport="off")

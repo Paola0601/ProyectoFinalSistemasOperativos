@@ -80,6 +80,10 @@ Escribe desktop para entrar al escritorio. Abre FILES para revisar sus archivos
 y TERM para usar la terminal gráfica. En TERM, Inicio y Fin saltan al principio
 y al final de la salida. También funcionan la rueda y la barra derecha.
 
+En TERM, run counter 8 inicia un contador cooperativo, imprime su PID y devuelve
+el prompt. htop muestra los turnos. kill PID cancela el contador.
+Cada turno se despacha mediante la API de contexto del kernel y suma un paso.
+
 Usa Ctrl+S desde WTEXT o syncfs desde la shell para confirmar el guardado.
 Después de reiniciar con reboot save, cat nombre lee la nota guardada.
 La misma imagen de disco conserva los datos entre ejecuciones de QEMU.

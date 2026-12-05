@@ -605,9 +605,11 @@ static void desktop_run(enum app_kind initial)
                 if (browser->selected >= files) browser->selected = files ? files - 1 : 0;
             }
         }
+        process_background_step();
         draw(mouse);
     }
 back:
+    process_background_stop();
     for (int i = 0; i < count; i++) {
         struct window* w = &windows[order[i]];
         if (w->pid) process_native_close(w->pid);

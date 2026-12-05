@@ -109,8 +109,13 @@ void native_entry()
     if (!record) return;
     while (!record->native_closing) {
         record->native_step(record->native_context);
-        if (!tasks::yield()) break;
+        if (record->native_closing || !tasks::yield()) break;
     }
+}
+void background_count(void*)
+{
+    Record* record = current();
+    if (++record->last_progress >= record->amount) record->native_closing = true;
 }
 tasks::TCB observer;
 constexpr tasks::PCB kernel_process{0};
@@ -269,6 +274,40 @@ void native_close(uint32_t pid)
     (void)native_turn(pid);
 }
 
+uint32_t create_counter_background(uint32_t count)
+{
+    uint32_t pid = native_create("counter", background_count, nullptr);
+    if (!pid) return 0;
+    Record* record = find(pid);
+    record->amount = count;
+    record->next_turn = pit_ticks();
+    return pid;
+}
+
+void step_background()
+{
+    uint32_t now = pit_ticks();
+    for (Record& r: records) {
+        if (r.native_step != background_count || ended(r) ||
+            static_cast<int32_t>(now - r.next_turn) < 0) continue;
+        r.next_turn = now + 50;
+        (void)native_turn(r.pcb.pid);
+    }
+}
+
+int terminate_background(uint32_t pid)
+{
+    Record* r = find(pid);
+    if (!r || r->native_step != background_count) return NOT_FOUND;
+    return terminate(pid);
+}
+
+void stop_background()
+{
+    for (Record& r: records)
+        if (r.native_step == background_count && !ended(r)) (void)terminate(r.pcb.pid);
+}
+
 int inspect(uint32_t pid,Info& info)
 {
     uint32_t flags=irq_save();
@@ -292,8 +331,9 @@ int summary_at(size_t slot, process_summary* out)
     uint32_t flags = irq_save();
     Record& record = records[slot];
     refresh(record);
+    int background = record.native_step == background_count;
     *out = {record.pcb.pid, record.cpu_ticks, record.dispatches, record.name,
-            record.native_step != nullptr, state_name(record.pcb.state)};
+            record.native_step && !background, background, state_name(record.pcb.state)};
     irq_restore(flags);
     return 1;
 }
@@ -394,3 +434,6 @@ extern "C" void process_native_close(uint32_t pid)
 {
     processes::native_close(pid);
 }
+
+extern "C" void process_background_step(void) { processes::step_background(); }
+extern "C" void process_background_stop(void) { processes::stop_background(); }
