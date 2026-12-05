@@ -7,10 +7,12 @@ with tempfile.TemporaryDirectory(prefix='ramfs-test-') as folder:
 #include "ramfs.h"
 #include "string.h"
 #define CHECK(expr) do { if (!(expr)) return __LINE__; } while (0)
-static int test(void) {
+static int test(int wide) {
     char buffer[RAMFS_DATA_MAX + 1]; size_t size=999;
     struct ramfs_info info;
     ramfs_init();
+    ramfs_set_wide(wide);
+    size_t limit=ramfs_data_limit();
     CHECK(ramfs_stat(0,&info)==RAMFS_NOT_FOUND);
     CHECK(ramfs_create(NULL)==RAMFS_INVALID);
     CHECK(ramfs_create("")==RAMFS_INVALID);
@@ -36,20 +38,20 @@ static int test(void) {
     CHECK(ramfs_write("falta","x",1)==RAMFS_NOT_FOUND);
     CHECK(ramfs_write("nota",NULL,1)==RAMFS_INVALID);
     CHECK(ramfs_read("nota",buffer,sizeof(buffer),NULL)==RAMFS_INVALID);
-    for (size_t i=0;i<RAMFS_DATA_MAX;i++) buffer[i]=(char)i;
-    CHECK(ramfs_write("nota",buffer,RAMFS_DATA_MAX)==RAMFS_OK);
+    for (size_t i=0;i<limit;i++) buffer[i]=(char)i;
+    CHECK(ramfs_write("nota",buffer,limit)==RAMFS_OK);
     char copy[RAMFS_DATA_MAX]; memset(copy,42,sizeof(copy));
     CHECK(ramfs_read("nota",copy,1,&size)==RAMFS_TOO_LARGE);
-    CHECK(size==RAMFS_DATA_MAX && copy[0]==42);
-    CHECK(ramfs_write("nota",buffer,RAMFS_DATA_MAX+1)==RAMFS_TOO_LARGE);
+    CHECK(size==limit && copy[0]==42);
+    CHECK(ramfs_write("nota",buffer,limit+1)==RAMFS_TOO_LARGE);
     CHECK(ramfs_read("nota",copy,sizeof(copy),&size)==RAMFS_OK);
-    CHECK(size==RAMFS_DATA_MAX && memcmp(copy,buffer,size)==0);
+    CHECK(size==limit && memcmp(copy,buffer,size)==0);
     CHECK(ramfs_write("nota","ok",2)==RAMFS_OK);
     CHECK(ramfs_read("nota",copy,sizeof(copy),&size)==RAMFS_OK && size==2);
     CHECK(memcmp(copy,"ok",2)==0);
     CHECK(ramfs_write("nota",NULL,0)==RAMFS_OK);
     CHECK(ramfs_read("nota",NULL,0,&size)==RAMFS_OK && size==0);
-    for (int i=0;i<RAMFS_MAX_FILES-1;i++) {
+    for (int i=0;i<(int)ramfs_entries_limit()-1;i++) {
         char n[2]={(char)('a'+i),0}; CHECK(ramfs_create(n)==RAMFS_OK);
     }
     CHECK(ramfs_create("extra")==RAMFS_FULL);
@@ -68,18 +70,19 @@ static int test(void) {
     CHECK(ramfs_read("extra",copy,sizeof(copy),&size)==RAMFS_OK && size==10);
     CHECK(memcmp(copy,"hola mundo",10)==0);
     CHECK(ramfs_append("extra",buffer,0xffffffffu)==RAMFS_TOO_LARGE);
-    CHECK(ramfs_append("extra",buffer,RAMFS_DATA_MAX-10)==RAMFS_OK);
+    CHECK(ramfs_append("extra",buffer,limit-10)==RAMFS_OK);
     CHECK(ramfs_append("extra","x",1)==RAMFS_TOO_LARGE);
     CHECK(ramfs_append("extra",NULL,0)==RAMFS_OK);
-    CHECK(ramfs_read("extra",copy,sizeof(copy),&size)==RAMFS_OK && size==RAMFS_DATA_MAX);
+    CHECK(ramfs_read("extra",copy,sizeof(copy),&size)==RAMFS_OK && size==limit);
     CHECK(memcmp(copy,"hola mundo",10)==0);
-    CHECK(memcmp(copy+10,buffer,RAMFS_DATA_MAX-10)==0);
+    CHECK(memcmp(copy+10,buffer,limit-10)==0);
     ramfs_init();
-    for (size_t i=0;i<RAMFS_MAX_FILES;i++) CHECK(ramfs_stat(i,&info)==RAMFS_NOT_FOUND);
+    for (size_t i=0;i<ramfs_entries_limit();i++) CHECK(ramfs_stat(i,&info)==RAMFS_NOT_FOUND);
     return 0;
 }
 void _start(void) {
-    int result=test();
+    int result=test(0);
+    if (!result) result=test(1);
     __asm__ volatile("int $0x80" : : "a"(1), "b"(result) : "memory");
     __builtin_unreachable();
 }

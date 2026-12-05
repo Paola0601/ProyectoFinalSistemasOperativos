@@ -19,7 +19,7 @@ Esc o el botón TERMINAL recuperan la shell.
    Ctrl+S guarda el archivo y sincroniza RAMFS si hay un disco dedicado.
 2. Cierra la ventana con X y vuelve a abrir el archivo para ver el cambio.
    WTEXT abre el mismo editor con FILE.TXT. FILE2.TXT abre otro archivo.
-   El límite de cada archivo es 256 bytes.
+   Cada archivo admite hasta 256 bytes en V1 o 480 en V2.
 3. Abre BRICK y SNAKE. Los dos avanzan mientras el escritorio está abierto.
    Selecciona uno con clic. La barra azul identifica el foco y la gris
    identifica las ventanas inactivas. BRICK usa A/D o las flechas laterales.
@@ -49,9 +49,9 @@ comando y elige esa opción antes de que termine la cuenta regresiva:
 - **FILES** muestra el contenido de la carpeta actual. **Nueva** crea un
   archivo de texto y **Carpeta** crea un directorio. Clic o Enter abre una
   entrada, y Retroceso sube un nivel. **Recientes** muestra hasta cinco
-  archivos abiertos en esta sesión. RAMFS admite hasta 16 entradas entre
+  archivos abiertos en esta sesión. RAMFS admite hasta 16 entradas en V1 y 24 en V2 entre
   carpetas y archivos, rutas relativas de hasta 31 caracteres y archivos
-  de hasta 256 bytes. Se pueden usar extensiones como .txt, .md y .mini.
+  de hasta 256 o 480 bytes según el volumen. Se pueden usar extensiones como .txt, .md y .mini.
 - **TERM** y **TERM2** tienen ventanas y entradas independientes. Comparten
   los archivos y los comandos breves del miniOS. Para ejecutar programas de
   consola con **run** o **start**, vuelve a la shell principal. En una

@@ -79,8 +79,8 @@ static void editor_key(struct desktop_app *app, int key)
     }
     if (key == '\b' && ed->size) ed->size--;
     else if (key == '\n' || (key >= 32 && key <= 126)) {
-        if (ed->size == sizeof(ed->text)) {
-            ed->status = "Limite de 256 bytes";
+        if (ed->size >= ramfs_data_limit()) {
+            ed->status = "Limite del archivo";
             return;
         }
         ed->text[ed->size++] = (char)key;

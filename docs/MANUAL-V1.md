@@ -88,9 +88,14 @@ En FILES, selecciona una entrada y pulsa F2 para renombrarla o F3 para
 moverla. Para mover, escribe la ruta final completa, por ejemplo apuntes/nota.txt.
 El explorador maximizado ofrece esos mismos botones. Esc cancela el diálogo.
 En la shell, mv origen destino usa la misma operación y sus validaciones.
-La imagen V1 mantiene 16 entradas de hasta 256 bytes por archivo: cada copia
-de datos y su cabecera ya tiene un tamaño y ubicación fijos en el disco.
-Ampliarlas requiere un formato versionado con migración de la imagen existente.
+La imagen V1 mantiene 16 entradas de hasta 256 bytes por archivo. Para
+probar 24 entradas de hasta 480 bytes, crea una imagen V2 aparte:
+
+    make run RAMFS_LAYOUT=v2 RAMFS_IMAGE=build/notas-ampliadas.img
+
+El kernel lee ambos formatos. Si la ruta ya contiene una imagen de miniOS,
+su formato y contenido se conservan. make test-volume prueba la lectura de
+una imagen V1 anterior y la persistencia de V2.
 
 Usa Ctrl+S desde WTEXT o syncfs desde la shell para confirmar el guardado.
 Después de reiniciar con reboot save, cat nombre lee la nota guardada.

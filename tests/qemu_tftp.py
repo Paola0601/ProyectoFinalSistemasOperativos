@@ -20,7 +20,7 @@ def download(vm):
     command(vm, "devices", b"Red: NE2000 activo")
     command(vm, "cat nota.txt", NOTE.encode())
     command(vm, "descargar nota.txt", b"ya existe el archivo local")
-    command(vm, "descargar grande.txt", b"supera los 256 bytes")
+    command(vm, "descargar grande.txt", b"supera la capacidad")
     command(vm, "cat grande.txt", b"no encontrado")
     vm.type("shutdown discard\n")
     vm.wait_serial(b"[power] apagado solicitado")

@@ -13,35 +13,40 @@ enum {
     ATA_STATUS = 0x1f7, ATA_ALT = 0x3f6,
     ATA_READ = 0x20, ATA_WRITE = 0x30, ATA_FLUSH = 0xe7,
     ATA_BUSY = 0x80, ATA_FAULT = 0x20, ATA_DRQ = 8, ATA_ERROR = 1,
-    SECTOR = 512, CHECKPOINT_SECTORS = 10, SESSION_SECTORS = 5
+    SECTOR = 512, SESSION_SECTORS = 5
 };
 #define CHECKPOINT_MAGIC 0x53464d52u
 #define SESSION_MAGIC 0x31534553u
 #define DIRECTORY_SIZE 0xffffu
 
-struct saved_file {
-    char name[RAMFS_NAME_MAX + 1];
-    uint16_t size;
-    uint8_t data[RAMFS_DATA_MAX];
+/* Ambos formatos usan nombre, uint16_t de tamaño y datos en ese orden.
+ * V1 conserva sus ubicaciones. V2 solo se crea en una imagen nueva. */
+struct disk_layout {
+    unsigned sectors, files, payload, headers[2], metadata[2];
 };
+static const struct disk_layout layout_v1 = {10, RAMFS_V1_FILES, RAMFS_V1_DATA_MAX,
+                                             {1, 12}, {32, 37}};
+static const struct disk_layout layout_v2 = {25, RAMFS_MAX_FILES, RAMFS_DATA_MAX,
+                                             {1, 27}, {64, 69}};
+static const struct disk_layout* layout;
+#define RECORD_HEADER (RAMFS_NAME_MAX + 1 + 2)
+#define CHECKPOINT_MAX (25 * SECTOR)
+_Static_assert(RAMFS_MAX_FILES * (RECORD_HEADER + RAMFS_DATA_MAX) <= CHECKPOINT_MAX,
+               "Catalogo ampliado demasiado grande");
+
 struct checkpoint_header {
     uint32_t magic, generation, crc, session_magic, session_crc;
-};
-union checkpoint {
-    uint8_t bytes[CHECKPOINT_SECTORS * SECTOR];
-    struct saved_file files[RAMFS_MAX_FILES];
 };
 union saved_session {
     uint8_t bytes[SESSION_SECTORS * SECTOR];
     struct minios_session state;
 };
 _Static_assert(sizeof(union saved_session) == SESSION_SECTORS * SECTOR, "Sesion demasiado grande");
-_Static_assert(sizeof(struct saved_file) == 290, "Formato de archivo inesperado");
-_Static_assert(sizeof(union checkpoint) == CHECKPOINT_SECTORS * SECTOR, "Formato de disco inesperado");
 
-static const char disk_signature[] = "MINIOS-RAMFS-IMAGE-V1";
+static const char signature_v1[] = "MINIOS-RAMFS-IMAGE-V1";
+static const char signature_v2[] = "MINIOS-RAMFS-IMAGE-V2";
 static uint8_t sector[SECTOR];
-static union checkpoint checkpoints[2];
+static uint8_t checkpoints[2][CHECKPOINT_MAX];
 static unsigned active;
 static uint32_t generation;
 static union saved_session sessions[2];
@@ -131,7 +136,6 @@ static int write_sector(unsigned lba, const uint8_t* data)
 }
 
 static int ata_flush(void) { return ata_begin(0, ATA_FLUSH) && ata_wait(0, 1); }
-static unsigned slot_lba(unsigned slot) { return 1 + slot * (CHECKPOINT_SECTORS + 1); }
 
 static uint32_t checksum(const uint8_t* data, size_t bytes, uint32_t version)
 {
@@ -146,43 +150,60 @@ static uint32_t checksum(const uint8_t* data, size_t bytes, uint32_t version)
 
 static int signed_disk(void)
 {
-    if (!read_sector(0, sector)) { problem = available ? "El disco no responde a la lectura ATA" : "Disco no presente o lectura ATA"; return 0; }
-    if (memcmp(sector, disk_signature, sizeof(disk_signature))) {
+    if (!read_sector(0, sector)) {
+        problem = available ? "El disco no responde a la lectura ATA" : "Disco no presente o lectura ATA";
+        return 0;
+    }
+    const struct disk_layout* detected = 0;
+    if (!memcmp(sector, signature_v1, sizeof(signature_v1))) detected = &layout_v1;
+    if (!memcmp(sector, signature_v2, sizeof(signature_v2))) detected = &layout_v2;
+    if (!detected || (layout && detected != layout)) {
         problem = "Firma de disco ajena";
         return 0;
     }
+    layout = detected;
     return 1;
 }
 
-static unsigned session_lba(unsigned slot) { return 32 + slot * SESSION_SECTORS; }
+static unsigned session_lba(unsigned slot) { return layout->metadata[slot]; }
 
-static int valid_files(const union checkpoint* saved)
+static uint8_t* disk_entry(uint8_t* saved, unsigned slot)
 {
-    /* Primero validar todos los nombres para comparar cadenas acotadas. */
-    for (unsigned i = 0; i < RAMFS_MAX_FILES; i++) {
-        const struct saved_file* file = &saved->files[i];
-        if (!file->name[0]) continue;
-        if (!ramfs_name_valid(file->name) ||
-            (file->size > RAMFS_DATA_MAX && file->size != DIRECTORY_SIZE)) return 0;
+    return saved + slot * (RECORD_HEADER + layout->payload);
+}
+
+static uint16_t entry_size(const uint8_t* entry)
+{
+    return entry[RECORD_HEADER - 2] | ((uint16_t)entry[RECORD_HEADER - 1] << 8);
+}
+
+static int valid_files(uint8_t* saved)
+{
+    for (unsigned i = 0; i < layout->files; ++i) {
+        uint8_t* entry = disk_entry(saved, i);
+        unsigned size = entry_size(entry);
+        if (entry[0] && (!ramfs_name_valid((const char*)entry) ||
+            (size > layout->payload && size != DIRECTORY_SIZE))) return 0;
     }
-    for (unsigned i = 0; i < RAMFS_MAX_FILES; i++) {
-        const struct saved_file* file = &saved->files[i];
-        if (!file->name[0]) continue;
-        size_t parent = ramfs_parent_length(file->name);
+    for (unsigned i = 0; i < layout->files; ++i) {
+        const char* name = (const char*)disk_entry(saved, i);
+        if (!*name) continue;
+        size_t parent = ramfs_parent_length(name);
         int have_parent = !parent;
-        for (unsigned n = 0; n < RAMFS_MAX_FILES; n++) {
-            const struct saved_file* other = &saved->files[n];
-            if (n < i && !strcmp(file->name, other->name)) return 0;
-            if (parent && other->size == DIRECTORY_SIZE && other->name[parent] == 0 &&
-                !memcmp(file->name, other->name, parent)) have_parent = 1;
+        for (unsigned n = 0; n < layout->files; ++n) {
+            const uint8_t* other = disk_entry(saved, n);
+            if (n < i && !strcmp(name, (const char*)other)) return 0;
+            if (parent && entry_size(other) == DIRECTORY_SIZE && other[parent] == 0 &&
+                !memcmp(name, other, parent)) have_parent = 1;
         }
         if (!have_parent) return 0;
     }
     return 1;
 }
+
 static int read_checkpoint(unsigned slot, uint32_t* version)
 {
-    unsigned lba = slot_lba(slot);
+    unsigned lba = layout->headers[slot];
     struct checkpoint_header header;
     if (!read_sector(lba, sector)) return -1;
     memcpy(&header, sector, sizeof(header));
@@ -190,10 +211,10 @@ static int read_checkpoint(unsigned slot, uint32_t* version)
         for (unsigned i = 0; i < SECTOR; i++) if (sector[i]) return -1;
         return 0;
     }
-    union checkpoint* saved = &checkpoints[slot];
-    for (unsigned i = 0; i < CHECKPOINT_SECTORS; i++)
-        if (!read_sector(lba + 1 + i, saved->bytes + i * SECTOR)) return -1;
-    if (header.crc != checksum(saved->bytes, sizeof(saved->bytes), header.generation) ||
+    uint8_t* saved = checkpoints[slot];
+    for (unsigned i = 0; i < layout->sectors; i++)
+        if (!read_sector(lba + 1 + i, saved + i * SECTOR)) return -1;
+    if (header.crc != checksum(saved, layout->sectors * SECTOR, header.generation) ||
         !valid_files(saved)) return -1;
     if (header.session_magic) {
         if (header.session_magic != SESSION_MAGIC) return -1;
@@ -210,6 +231,7 @@ static int read_checkpoint(unsigned slot, uint32_t* version)
 void ramfs_disk_load(void)
 {
     if (!signed_disk()) return;
+    ramfs_set_wide(layout == &layout_v2);
     available = 1;
     uint32_t a = 0, b = 0;
     int slot_a = read_checkpoint(0, &a), slot_b = read_checkpoint(1, &b);
@@ -224,17 +246,19 @@ void ramfs_disk_load(void)
     generation = active ? b : a;
     /* La longitud del padre siempre es menor que la del hijo.
        Restaurar en ese orden funciona incluso tras reutilizar slots. */
+    uint8_t* saved = checkpoints[active];
     for (size_t length = 1; length <= RAMFS_NAME_MAX; length++)
-        for (unsigned i = 0; i < RAMFS_MAX_FILES; i++) {
-            const struct saved_file* file = &checkpoints[active].files[i];
-            if (file->size == DIRECTORY_SIZE && strlen(file->name) == length)
-                ramfs_mkdir(file->name);
+        for (unsigned i = 0; i < layout->files; i++) {
+            const uint8_t* entry = disk_entry(saved, i);
+            if (entry_size(entry) == DIRECTORY_SIZE && strlen((const char*)entry) == length)
+                ramfs_mkdir((const char*)entry);
         }
-    for (unsigned i = 0; i < RAMFS_MAX_FILES; i++) {
-        const struct saved_file* file = &checkpoints[active].files[i];
-        if (file->name[0] && file->size != DIRECTORY_SIZE &&
-            ramfs_create(file->name) == RAMFS_OK)
-            ramfs_write(file->name, file->data, file->size);
+    for (unsigned i = 0; i < layout->files; i++) {
+        const uint8_t* entry = disk_entry(saved, i);
+        uint16_t size = entry_size(entry);
+        const char* name = (const char*)entry;
+        if (*name && size != DIRECTORY_SIZE && ramfs_create(name) == RAMFS_OK)
+            ramfs_write(name, entry + RECORD_HEADER, size);
     }
     session = sessions[active].state;
     restored = 1;
@@ -249,31 +273,30 @@ int ramfs_disk_sync(void)
     problem = 0;
     ata_error = 0;
     unsigned next = active ^ 1;
-    unsigned lba = slot_lba(next);
-    union checkpoint* saved = &checkpoints[next];
-    memset(saved, 0, sizeof(*saved));
-    for (size_t i = 0; i < RAMFS_MAX_FILES; i++) {
+    unsigned lba = layout->headers[next];
+    uint8_t* saved = checkpoints[next];
+    size_t bytes = layout->sectors * SECTOR;
+    memset(saved, 0, bytes);
+    for (size_t i = 0; i < layout->files; i++) {
         struct ramfs_info info;
         if (ramfs_stat(i, &info) != RAMFS_OK) continue;
-        struct saved_file* file = &saved->files[i];
-        memcpy(file->name, info.name, sizeof(file->name));
-        if (info.directory) file->size = DIRECTORY_SIZE;
-        else {
-            size_t size;
-            if (ramfs_read(info.name, file->data, sizeof(file->data), &size) != RAMFS_OK) {
-                problem = "Lectura de RAMFS";
-                return 0;
-            }
-            file->size = (uint16_t)size;
+        uint8_t* entry = disk_entry(saved, i);
+        memcpy(entry, info.name, sizeof(info.name));
+        size_t size = DIRECTORY_SIZE;
+        if (!info.directory && ramfs_read(info.name, entry + RECORD_HEADER, layout->payload, &size) != RAMFS_OK) {
+            problem = "Lectura de RAMFS";
+            return 0;
         }
+        entry[RECORD_HEADER - 2] = (uint8_t)size;
+        entry[RECORD_HEADER - 1] = (uint8_t)(size >> 8);
     }
     union saved_session* meta = &sessions[next];
     memset(meta, 0, sizeof(*meta));
     meta->state = session;
     /* Todos los datos deben estar en disco antes de publicar el encabezado. */
     problem = "Escritura ATA de archivos";
-    for (unsigned i = 0; i < CHECKPOINT_SECTORS; i++)
-        if (!write_sector(lba + 1 + i, saved->bytes + i * SECTOR)) return 0;
+    for (unsigned i = 0; i < layout->sectors; i++)
+        if (!write_sector(lba + 1 + i, saved + i * SECTOR)) return 0;
     problem = "Escritura ATA de sesion";
     for (unsigned i = 0; i < SESSION_SECTORS; i++)
         if (!write_sector(session_lba(next) + i, meta->bytes + i * SECTOR)) return 0;
@@ -281,7 +304,7 @@ int ramfs_disk_sync(void)
     if (!ata_flush()) return 0;
     uint32_t version = generation + 1;
     struct checkpoint_header header = {
-        CHECKPOINT_MAGIC, version, checksum(saved->bytes, sizeof(saved->bytes), version),
+        CHECKPOINT_MAGIC, version, checksum(saved, bytes, version),
         SESSION_MAGIC, checksum(meta->bytes, sizeof(meta->bytes), version)
     };
     memset(sector, 0, sizeof(sector));

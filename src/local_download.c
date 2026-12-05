@@ -31,7 +31,7 @@ static const char* download(const char* name, char* content, size_t* amount)
                 if (kind == TFTP_ERROR) return "el servidor TFTP rechazo el archivo";
                 if (kind == TFTP_DATA && net_read16(data + 2) == 1) {
                     size_t payload = bytes - 4;
-                    if (payload > RAMFS_DATA_MAX) return "el archivo supera los 256 bytes";
+                    if (payload > ramfs_data_limit()) return "el archivo supera la capacidad";
                     /* El limite de RAMFS es inferior al bloque TFTP de 512 bytes.
                      * Este primer bloque corto confirma que llego toda la nota. */
                     memcpy(content, data + 4, payload);
@@ -66,7 +66,7 @@ const char* download_destination(const char* filename)
         if (!strcmp(info.name, filename)) return "ya existe el archivo local";
         used++;
     }
-    return used == RAMFS_MAX_FILES ? "RAMFS lleno" : 0;
+    return used == ramfs_entries_limit() ? "RAMFS lleno" : 0;
 }
 
 const char* download_save(const char* filename, const void* content, size_t amount)

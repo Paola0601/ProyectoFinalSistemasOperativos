@@ -13,6 +13,7 @@ ISODIR  := $(BUILD)/iso
 KERNEL  := $(BUILD)/kernel.elf
 ISO     := $(BUILD)/miniOS.iso
 RAMFS_IMAGE ?= .minios-data.img
+RAMFS_LAYOUT ?= v1
 QEMU_NET ?= -nic none
 TFTP_DIR ?= laboratorio-tftp
 QEMU_DISPLAY ?= gtk,zoom-to-fit=on,show-cursor=on
@@ -177,7 +178,7 @@ endif
 
 .PHONY: ramfs-image
 ramfs-image:
-	$(PYTHON) tools/mk_ramfs_disk.py "$(RAMFS_IMAGE)"
+	$(PYTHON) tools/mk_ramfs_disk.py "$(RAMFS_IMAGE)" --layout "$(RAMFS_LAYOUT)"
 
 run: $(ISO) ramfs-image
 	$(QEMU) $(RAMFS_DRIVE) -accel tcg -cdrom $(ISO) -m 128M -machine pc,vmport=on -rtc base=localtime $(QEMU_NET) -display $(QEMU_DISPLAY)
@@ -237,7 +238,7 @@ doom-check: $(ISO)
 
 .PHONY: test-entrega test-api
 test-entrega: test-api test-contexto test-scheduler test-bloqueo test-sincronizacion \
-             test-deadlocks test-procesos test-gui test-storage test-session test-tftp test-move test-net test-user
+             test-deadlocks test-procesos test-gui test-storage test-session test-tftp test-move test-net test-user test-volume
 	grub-file --is-x86-multiboot2 "$(KERNEL)"
 	@echo "PASS entrega: kernel Multiboot2 y pruebas de QEMU"
 
@@ -259,3 +260,7 @@ test-internet: $(ISO)
 .PHONY: test-user
 test-user: $(ISO)
 	$(PYTHON) tests/qemu_user.py "$(QEMU)" "$(ISO)"
+
+.PHONY: test-volume
+test-volume: $(ISO)
+	$(PYTHON) tests/qemu_volume.py "$(QEMU)" "$(ISO)"

@@ -93,8 +93,8 @@ devices
 El invitado usa NE2000 PCI, ARP, IPv4 y UDP con 10.0.2.15 y el servidor TFTP
 local 10.0.2.2. La configuración restringida de QEMU se emplea solo para
 servir notas de demostración. Se escribe en la raíz del RAMFS y se confirma la
-persistencia antes de mostrar éxito. Hay un límite de 256 bytes por nota y 16
-entradas totales para archivos y directorios. Un nombre existente, transferencia
+persistencia antes de mostrar éxito. V1 admite 256 bytes por nota y 16 entradas. Una imagen nueva V2 admite
+480 bytes y 24 entradas. Un nombre existente, transferencia
 incompleta o volumen lleno termina con un error. La aplicación admite un bloque
 TFTP completo para este tamaño.
 
@@ -109,7 +109,7 @@ anfitriona. `make test-internet` requiere salida a Internet y usa el servicio de
 prueba de conectividad de Mozilla.
 
 El cliente admite una descarga por vez con IPv4, TCP, estado HTTP 200 y
-Content-Length. El límite por archivo sigue siendo 256 bytes. Los casos de
+Content-Length. El límite por archivo es el del volumen de datos. Los casos de
 HTTP y TFTP se prueban de forma independiente. HTTPS requeriría un cliente TLS
 y una fuente de certificados raíz, más verificación del nombre y del reloj.
 
@@ -144,11 +144,16 @@ make test-contexto test-scheduler test-bloqueo test-sincronizacion test-deadlock
   en FAT12. `devices` detecta el controlador PCI. Faltan inicialización xHCI,
   enumeración del dispositivo y lectura de bloques USB Mass Storage. Montar FAT
   e importar el archivo dependen de esas operaciones.
-- **HTTPS.** El siguiente paso es integrar un cliente TLS y verificar la
-  cadena del certificado, el nombre del servidor y su vigencia en QEMU.
+- **HTTPS.** [BearSSL](https://www.bearssl.org/x509.html) es una opción para
+  evaluar. Primero habría que exponer TCP como un flujo bidireccional para la
+  negociación TLS, proporcionar entropía y usar fecha y hora del RTC. Después
+  habría que incluir anclas de confianza y probar la cadena, el nombre y la
+  vigencia del certificado tanto en casos válidos como inválidos.
 - **Aplicaciones.** Hay IPC con buzones en los programas de consola. El paso
   siguiente para binarios externos es ELF, anillo 3 y llamadas al sistema. FAT32,
-  CHIP-8 y sonido siguen en el plan de ampliación.
+  CHIP-8 y sonido siguen en el plan de ampliación. Freedoom usa una vista
+  exclusiva. El guardado de partidas requeriría un backend escribible para
+  los archivos que crea PureDOOM y espacio superior al de una nota RAMFS.
 
 Fuentes técnicas: [Opciones de QEMU](https://www.qemu.org/docs/master/system/invocation.html),
 [emulación NE2000 de QEMU](https://github.com/qemu/qemu/blob/master/hw/net/ne2000.c)

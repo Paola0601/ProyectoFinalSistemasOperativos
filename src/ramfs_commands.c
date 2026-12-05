@@ -14,7 +14,7 @@ static void report(int result)
     case RAMFS_NOT_FOUND: console_line("ERROR: archivo no encontrado"); break;
     case RAMFS_IO: console_line("ERROR: fallo de disco. Consulta diskinfo"); break;
     case RAMFS_NOT_EMPTY: console_line("ERROR: carpeta no vacia"); break;
-    case RAMFS_FULL: console_line("ERROR: RAMFS lleno (16 archivos)"); break;
+    case RAMFS_FULL: console_line("ERROR: RAMFS lleno"); break;
     case RAMFS_TOO_LARGE: console_line("ERROR: capacidad insuficiente"); break;
     default: console_line("ERROR: RAMFS"); break;
     }
@@ -70,11 +70,11 @@ static void fsinfo(const char* args)
         }
     }
     console_write("Archivos: "); decimal(count);
-    console_write(" de "); decimal(RAMFS_MAX_FILES); console_putc('\n');
+    console_write(" de "); decimal(ramfs_entries_limit()); console_putc('\n');
     console_write("Espacios de archivo libres: ");
-    decimal(RAMFS_MAX_FILES - count); console_putc('\n');
+    decimal(ramfs_entries_limit() - count); console_putc('\n');
     console_write("Contenido almacenado: "); decimal(bytes); console_line(" bytes");
-    console_write("Capacidad por archivo: "); decimal(RAMFS_DATA_MAX); console_line(" bytes");
+    console_write("Capacidad por archivo: "); decimal(ramfs_data_limit()); console_line(" bytes");
     console_line(ramfs_disk_available() ?
         "Disco virtual disponible: usa syncfs para conservar los cambios." :
         "Almacenamiento temporal: se pierde al reiniciar");

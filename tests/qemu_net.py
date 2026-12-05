@@ -9,7 +9,7 @@ import sys
 import tempfile
 from threading import Thread
 
-from qemu_desktop import run_guest
+from qemu_desktop import BLUE, pixel, region, run_guest, wait_for
 from qemu_session import command
 from qemu_tftp import serve_segment
 
@@ -73,14 +73,24 @@ def http_case(vm, port):
     command(vm, "cat nota.txt", NOTE)
     command(vm, f"httpget 10.0.2.2 {port} /ausente error.txt", b"no devolvio 200")
     command(vm, f"httpget 10.0.2.2 {port} /corto error.txt", b"descarga HTTP truncada")
-    command(vm, f"httpget 10.0.2.2 {port} /grande error.txt", b"supera los 256 bytes")
+    command(vm, f"httpget 10.0.2.2 {port} /grande error.txt", b"supera la capacidad")
     command(vm, "cat error.txt", b"no encontrado")
 
 
 def main(qemu, iso, internet=False):
+    suffix = "internet" if internet else "laboratorio"
+
     def restored(vm):
         vm.wait_serial(b"miniOS> ")
         command(vm, "cat nota.txt", b"success" if internet else NOTE)
+        vm.type("desktop\n")
+        vm.wait_serial(b"[desktop] activo")
+        vm.absolute = True
+        vm.click(285, 33)
+        vm.click(61, 157)
+        wait_for(lambda: pixel(vm.capture(), 236, 192) == BLUE)
+        frame = vm.capture(f"nota-http-{suffix}-en-wtext")
+        assert any(bytes((231, 232, 223)) in row for row in region(frame, 240, 208, 120, 20))
 
     with tempfile.TemporaryDirectory(prefix="minios-http-") as dirname:
         disk = Path(dirname) / "notas.img"
@@ -112,7 +122,7 @@ def main(qemu, iso, internet=False):
                 finally:
                     server.shutdown()
                     thread.join()
-        run_guest(qemu, iso, restored, "net-http-restored.log", drive_args=boot + ("-nic", "none"))
+        run_guest(qemu, iso, restored, f"net-http-restored-{suffix}.log", drive_args=boot + ("-nic", "none"))
     print("PASS Internet: DNS, HTTP externo y nota persistente" if internet else
           "PASS red: ARP, DNS válido/inexistente/sin respuesta, HTTP 200/404/truncado/grande y persistencia")
 

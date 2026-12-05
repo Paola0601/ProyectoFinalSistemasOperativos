@@ -16,7 +16,7 @@ como mecanismos implementados.
 | Entrada/salida | VGA, framebuffer RGB, PS/2 por IRQ, COM1 de salida, PIC/PIT y disco ATA | Sin recepción serie ni controladores de almacenamiento USB |
 | Memoria principal | Bitmaps de frames, reservas, paginas de datos y pilas dinamicas | Sin heap general de aplicaciones |
 | Memoria virtual | Tablas x86, PG activo, mapeo/consulta/desmapeo y prueba MMU | Directorio separado para la demo ELF32; los hilos internos comparten el mapa del kernel |
-| Archivos | RAMFS con directorios y persistencia ATA; scripts ejecutados desde copia | 16 entradas, 256 bytes por archivo, formato propio |
+| Archivos | RAMFS con directorios y persistencia ATA; scripts ejecutados desde copia | 16 × 256 bytes en V1 o 24 × 480 bytes en V2, formato propio |
 | Planificacion de discos/RAID | No implementado | Tema del silabo, no exigido expresamente en los nueve puntos |
 | Reemplazo de paginas/segmentacion | No implementado como politica dinamica | No afirmar que paginacion equivale a reemplazo o segmentacion |
 

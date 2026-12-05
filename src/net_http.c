@@ -117,7 +117,7 @@ static const char* read_headers(struct response* resp)
             if (at == end || data[at] < '0' || data[at] > '9') return "Content-Length invalido";
             while (at < end && data[at] >= '0' && data[at] <= '9') {
                 resp->body = resp->body * 10 + data[at++] - '0';
-                if (resp->body > RAMFS_DATA_MAX) return "el archivo supera los 256 bytes";
+                if (resp->body > ramfs_data_limit()) return "el archivo supera la capacidad";
             }
             while (at < end && (data[at] == ' ' || data[at] == '\t')) at++;
             if (at != end) return "Content-Length invalido";
