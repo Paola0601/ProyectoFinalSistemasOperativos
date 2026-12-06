@@ -131,10 +131,38 @@ esperado contiene `success` y depende de la disponibilidad del servidor. El
 navegador admite HTTP con texto y HTML básico. HTTPS y YouTube quedan fuera
 del alcance de esta versión.
 
-Para una demo reproducible en la misma sesión, ejecuta
-`python3 tests/qemu_web.py --serve` en otra terminal de **Ubuntu** y abre
-`http://10.0.2.2:8080/a/inicio.html` en miniOS. El servidor local proporciona
-dos páginas enlazadas para practicar el historial y la navegación.
+### Navegar por la guía FIPS UNSA
+
+La guía es una demostración educativa servida desde Ubuntu y resumida a partir
+de la información de la UNSA. [Presentación de la FIPS](https://fips.unsa.edu.pe/presentacion/) ·
+[Escuelas profesionales](https://fips.unsa.edu.pe/fips-unsa-facultad-de-ingenieria-de-produccion-y-servicios/)
+
+1. Deja miniOS abierto con `make run`. En otra terminal de **Ubuntu/WSL**,
+   entra en el repositorio y ejecuta:
+
+   ```bash
+   cd ~/proyectos/miniOS
+   python3 tests/qemu_web.py --serve
+   ```
+
+2. En el escritorio de miniOS, abre **NAVEGADOR**, pulsa **Demo FIPS** y luego
+   **Enter**. El botón prepara la dirección
+   `http://10.0.2.2:8080/fips/index.html`.
+3. Haz clic en **Ver escuelas profesionales**. Usa **Atrás** para volver a la
+   portada y abre **Fuentes oficiales**. Puedes seleccionar enlaces con
+   **Tab** y abrirlos con **Enter**. Deja el servidor de Ubuntu en ejecución.
+
+| Portada de la guía en miniOS | Escuelas profesionales en miniOS |
+| --- | --- |
+| ![Portada FIPS abierta en el navegador de miniOS](docs/capturas/navegador-fips-portada.png) | ![Página de escuelas FIPS abierta desde un enlace](docs/capturas/navegador-fips-escuelas.png) |
+
+Si tenías abierto el servidor de la demo anterior, ciérralo con **Ctrl+C**
+en su terminal de Ubuntu y vuelve a ejecutar el comando. Las capturas de las
+pruebas automatizadas usan un puerto temporal.
+
+`10.0.2.2` da acceso al anfitrión desde la red de usuario de QEMU. La guía FIPS
+permite demostrar HTML y navegación entre páginas. La dirección externa de
+la sección anterior sirve para demostrar DNS y acceso a Internet.
 [Guía del navegador](docs/NAVEGADOR.md) ·
 [Red de usuario de QEMU](https://www.qemu.org/docs/master/system/devices/net.html)
 

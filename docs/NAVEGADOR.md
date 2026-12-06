@@ -16,8 +16,11 @@ cd ~/proyectos/miniOS
 make run
 ```
 
-Desde el escritorio abre **NAVEGADOR** y escribe
-`http://10.0.2.2:8080/a/inicio.html` en su barra. En la red de usuario de QEMU,
+Desde el escritorio abre **NAVEGADOR**, pulsa **Demo FIPS** y presiona
+**Enter** para abrir `http://10.0.2.2:8080/fips/index.html`. La guía tiene
+portada, lista de escuelas y fuentes enlazadas. Para la prueba de scroll y
+del enlace con ruta relativa y consulta, escribe
+`http://10.0.2.2:8080/a/inicio.html` en la barra. En la red de usuario de QEMU,
 `10.0.2.2` sirve de puerta de enlace y da acceso al servidor de pruebas del
 anfitrión. Para una prueba externa abre
 `http://detectportal.firefox.com/success.txt` y comprueba que dice `success`.
