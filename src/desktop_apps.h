@@ -7,7 +7,7 @@
 #define APP_WIDTH 188
 #define APP_HEIGHT 136
 
-enum app_kind { APP_PENDING, APP_EDITOR, APP_BRICK, APP_SNAKE, APP_FLAP, APP_FILES, APP_TERM, APP_MONITOR, APP_SETTINGS };
+enum app_kind { APP_PENDING, APP_EDITOR, APP_BRICK, APP_SNAKE, APP_FLAP, APP_FILES, APP_TERM, APP_MONITOR, APP_SETTINGS, APP_WEB };
 struct desktop_app {
     enum app_kind kind;
     const char *title;

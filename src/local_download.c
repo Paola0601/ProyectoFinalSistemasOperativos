@@ -11,7 +11,6 @@ enum { TFTP_PORT = 69, TFTP_RRQ = 1, TFTP_DATA = 3, TFTP_ACK = 4, TFTP_ERROR = 5
 static const char* download(const char* name, char* content, size_t* amount)
 {
     struct net_peer server;
-    if (!net_start()) return "NE2000 PCI no disponible";
     if (!net_route(net_gateway, &server)) return "el servidor local no responde a ARP";
 
     size_t length = strlen(name);
@@ -86,7 +85,10 @@ void local_download(const char* filename)
     if (error) { report(error); return; }
     char content[RAMFS_DATA_MAX];
     size_t amount;
+    error = net_acquire();
+    if (error) { report(error); return; }
     error = download(filename, content, &amount);
+    net_release();
     if (!error) error = download_save(filename, content, amount);
     if (error) { report(error); return; }
     console_write("Descarga guardada: "); console_line(filename);

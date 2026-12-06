@@ -127,41 +127,73 @@ static const char* parse_reply(const uint8_t* wire, size_t length, char* wanted,
     return "cadena de alias DNS demasiado larga";
 }
 
-const char* dns_resolve(const char* name, uint8_t ip[4])
+int dns_begin(struct dns_query* query, const char* name)
 {
-    uint8_t query[DNS_HEADER + DNS_NAME_MAX + 4 + 4] = {0};
-    char wanted[DNS_NAME_MAX + 1];
-    int name_bytes = encode_name(name, query + DNS_HEADER, wanted);
-    if (!name_bytes) return "nombre DNS invalido";
-    struct net_peer server;
-    if (!net_route(net_nameserver, &server)) return "el DNS no responde a ARP";
-    uint16_t port = net_port(), id = (uint16_t)pit_ticks() ^ port;
-    net_write16(query, id);
-    net_write16(query + 2, 0x0100);
-    net_write16(query + 4, 1);
-    net_write16(query + DNS_HEADER + name_bytes, DNS_A);
-    net_write16(query + DNS_HEADER + name_bytes + 2, DNS_IN);
-    for (unsigned attempt = 0; attempt < 2; ++attempt) {
-        net_send_udp(&server, port, DNS_PORT, query, DNS_HEADER + name_bytes + 4);
-        uint32_t start = pit_ticks();
-        do {
-            uint16_t from;
-            const uint8_t* reply;
-            size_t size = net_receive_udp(&server, port, &from, &reply);
-            if (size >= DNS_HEADER && from == DNS_PORT && net_read16(reply) == id)
-                return parse_reply(reply, size, wanted, ip);
-            __asm__ volatile ("hlt");
-        } while (pit_ticks() - start < NET_TIMEOUT);
+    memset(query, 0, sizeof(*query));
+    int name_bytes = encode_name(name, query->wire + DNS_HEADER, query->name);
+    if (!name_bytes) { query->error = "nombre DNS invalido"; return 0; }
+    query->port = net_port();
+    query->id = (uint16_t)pit_ticks() ^ query->port;
+    net_write16(query->wire, query->id);
+    net_write16(query->wire + 2, 0x0100);
+    net_write16(query->wire + 4, 1);
+    net_write16(query->wire + DNS_HEADER + name_bytes, DNS_A);
+    net_write16(query->wire + DNS_HEADER + name_bytes + 2, DNS_IN);
+    query->size = DNS_HEADER + name_bytes + 4;
+    net_route_begin(&query->route, net_nameserver);
+    return 1;
+}
+
+static void dns_send(struct dns_query* query)
+{
+    net_send_udp(&query->route.peer, query->port, DNS_PORT, query->wire, query->size);
+    ++query->attempts;
+    query->sent = pit_ticks();
+}
+
+enum net_step dns_step(struct dns_query* query, uint8_t ip[4])
+{
+    if (query->error) return NET_FAILED;
+    if (!query->attempts) {
+        enum net_step arp = net_route_step(&query->route);
+        if (arp == NET_WAIT) return NET_WAIT;
+        if (arp == NET_FAILED) {
+            query->error = "el DNS no responde a ARP";
+            return NET_FAILED;
+        }
+        dns_send(query);
+        return NET_WAIT;
     }
-    return "tiempo de espera DNS agotado";
+    for (unsigned i = 0; i < 8; ++i) {
+        uint16_t from;
+        const uint8_t* reply;
+        size_t size = net_receive_udp(&query->route.peer, query->port, &from, &reply);
+        if (size >= DNS_HEADER && from == DNS_PORT && net_read16(reply) == query->id) {
+            query->error = parse_reply(reply, size, query->name, ip);
+            return query->error ? NET_FAILED : NET_DONE;
+        }
+    }
+    if (pit_ticks() - query->sent >= NET_TIMEOUT) {
+        if (query->attempts == 2) {
+            query->error = "tiempo de espera DNS agotado";
+            return NET_FAILED;
+        }
+        dns_send(query);
+    }
+    return NET_WAIT;
 }
 
 void net_resolve_command(const char* name)
 {
     if (!*name) { console_line("Uso: resolve dominio"); return; }
-    if (!net_start()) { console_line("ERROR: NE2000 PCI no disponible"); return; }
+    const char* error = net_acquire();
+    if (error) { console_write("ERROR: "); console_line(error); return; }
     uint8_t ip[4];
-    const char* error = dns_resolve(name, ip);
+    struct dns_query query;
+    if (dns_begin(&query, name))
+        while (dns_step(&query, ip) == NET_WAIT) __asm__ volatile ("hlt");
+    error = query.error;
+    net_release();
     if (error) { console_write("ERROR: "); console_line(error); return; }
     console_write(name); console_write(" -> "); net_print_ip(ip); console_putc('\n');
 }

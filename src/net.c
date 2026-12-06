@@ -11,6 +11,7 @@ const uint8_t net_nameserver[4] = {10, 0, 2, 3};
 static const uint8_t broadcast[] = {255, 255, 255, 255, 255, 255};
 static uint8_t mac[6], frame[ETHERNET_MAX_FRAME];
 static uint16_t next_port = 49151, identification;
+static int acquired;
 
 uint16_t net_read16(const uint8_t* p) { return ((uint16_t)p[0] << 8) | p[1]; }
 uint32_t net_read32(const uint8_t* p) { return ((uint32_t)net_read16(p) << 16) | net_read16(p + 2); }
@@ -40,7 +41,15 @@ uint16_t net_checksum(uint8_t protocol, const uint8_t source[4], const uint8_t d
     return fold(add(add(add(protocol + size, source, 4), destination, 4), data, size));
 }
 
-int net_start(void) { return ne2k_init(mac); }
+const char* net_acquire(void)
+{
+    if (acquired) return "Red ocupada con otra operacion";
+    if (!ne2k_init(mac)) return "NE2000 PCI no disponible. Usa make run-net.";
+    acquired = 1;
+    return 0;
+}
+
+void net_release(void) { acquired = 0; }
 uint16_t net_port(void)
 {
     if (++next_port < 49152) next_port = 49152;
@@ -81,25 +90,46 @@ static const uint8_t* arp_frame(size_t size)
     return arp;
 }
 
+void net_route_begin(struct net_arp_query* query, const uint8_t ip[4])
+{
+    memcpy(query->peer.ip, ip, 4);
+    memcpy(query->hop, memcmp(ip, net_address, 3) ? net_gateway : ip, 4);
+    query->attempts = 1;
+    query->sent = pit_ticks();
+    send_arp(1, broadcast, query->hop);
+}
+
+enum net_step net_route_step(struct net_arp_query* query)
+{
+    for (unsigned i = 0; i < 8; ++i) {
+        size_t size = ne2k_receive(frame);
+        if (!size) break;
+        const uint8_t* a = arp_frame(size);
+        if (a && net_read16(a + 6) == 2 && !memcmp(a + 14, query->hop, 4) &&
+            !memcmp(a + 18, mac, 6)) {
+            memcpy(query->peer.mac, a + 8, 6);
+            return NET_DONE;
+        }
+    }
+    uint32_t now = pit_ticks();
+    if (now - query->sent >= NET_TIMEOUT) {
+        if (query->attempts == 2) return NET_FAILED;
+        ++query->attempts;
+        query->sent = now;
+        send_arp(1, broadcast, query->hop);
+    }
+    return NET_WAIT;
+}
+
 int net_route(const uint8_t ip[4], struct net_peer* peer)
 {
-    /* Perfil fijo de la red de usuario de QEMU, con prefijo /24. */
-    const uint8_t* hop = memcmp(ip, net_address, 3) ? net_gateway : ip;
-    for (unsigned attempt = 0; attempt < 2; ++attempt) {
-        send_arp(1, broadcast, hop);
-        uint32_t start = pit_ticks();
-        do {
-            const uint8_t* a = arp_frame(ne2k_receive(frame));
-            if (a && net_read16(a + 6) == 2 && !memcmp(a + 14, hop, 4) &&
-                !memcmp(a + 18, mac, 6)) {
-                memcpy(peer->mac, a + 8, 6);
-                memcpy(peer->ip, ip, 4);
-                return 1;
-            }
-            __asm__ volatile ("hlt");
-        } while (pit_ticks() - start < NET_TIMEOUT);
-    }
-    return 0;
+    struct net_arp_query query;
+    net_route_begin(&query, ip);
+    enum net_step result;
+    while ((result = net_route_step(&query)) == NET_WAIT) __asm__ volatile ("hlt");
+    if (result == NET_FAILED) return 0;
+    *peer = query.peer;
+    return 1;
 }
 
 void net_send(const struct net_peer* peer, uint8_t protocol, const uint8_t* data, size_t size)
@@ -177,10 +207,12 @@ void net_print_ip(const uint8_t ip[4])
 void net_info_command(const char* args)
 {
     if (*args) { console_line("Uso: netinfo"); return; }
-    if (!net_start()) { console_line("NE2000 PCI no disponible"); return; }
+    const char* error = net_acquire();
+    if (error) { console_line(error); return; }
     console_write("NE2000 IPv4 "); net_print_ip(net_address); console_line("/24");
     console_write("Puerta de enlace: "); net_print_ip(net_gateway); console_putc('\n');
     console_write("DNS: "); net_print_ip(net_nameserver); console_putc('\n');
     struct net_peer peer;
     console_line(net_route(net_gateway, &peer) ? "ARP puerta de enlace: OK" : "ARP puerta de enlace: sin respuesta");
+    net_release();
 }

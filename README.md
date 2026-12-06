@@ -29,6 +29,7 @@ Espacios y tabulaciones separan comando y argumentos; distingue mayusculas.
 
 Ver `docs/CONSOLA.md` para integrar nuevos comandos. La [guía de estabilización](docs/ESTABILIZACION.md)
 incluye la demo del escritorio, guardado, energía y TFTP local.
+La [guía del navegador](docs/NAVEGADOR.md) explica cómo abrir páginas HTTP y seguir enlaces desde miniOS.
 
 ## Probar el cambio de contexto cooperativo
 

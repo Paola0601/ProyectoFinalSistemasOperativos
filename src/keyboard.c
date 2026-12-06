@@ -127,6 +127,8 @@ void keyboard_on_irq(void)
     if (desktop_keys && sc == 0x57) { enqueue(KEY_FULLSCREEN); return; }
     if (desktop_keys && sc == 0x3c) { enqueue(KEY_RENAME); return; }
     if (desktop_keys && sc == 0x3d) { enqueue(KEY_MOVE); return; }
+    if (desktop_keys && sc == 0x3f) { enqueue(KEY_WEB_RELOAD); return; }
+    if (desktop_keys && control_pressed && sc == 0x26) { enqueue(KEY_ADDRESS); return; }
     if (desktop_keys && sc == 0x01) { enqueue(27); return; }
     if (desktop_keys && control_pressed && sc == 0x1F) {
         enqueue(KEY_SAVE);

@@ -1,5 +1,6 @@
 #include "desktop.h"
 #include "desktop_apps.h"
+#include "web_view.h"
 #include "ramfs_disk.h"
 #include "process.h"
 #include "console.h"
@@ -45,6 +46,7 @@ static const struct launcher icons[] = {
     {"TERM", "Terminal", APP_TERM, 335, 23, 0},
     {"MONITOR", "Procesos", APP_MONITOR, 385, 23, 0},
     {"TERM2", "Terminal 2", APP_TERM, 435, 23, 0},
+    {"NAVEGADOR", "Navegador", APP_WEB, 510, 23, 0},
     {"FILE2.TXT", "FILE2.TXT", APP_EDITOR, 41, 66, 1},
     {"FILE.TXT", "FILE.TXT", APP_EDITOR, 97, 66, 1}
 };
@@ -172,6 +174,16 @@ static int focused_position(void)
     return -1;
 }
 
+static int window_width(const struct window* w)
+{
+    return w->app.kind == APP_WEB ? WEB_WINDOW_WIDTH : WIN_W;
+}
+
+static int window_height(const struct window* w)
+{
+    return w->app.kind == APP_WEB ? WEB_WINDOW_HEIGHT : WIN_H;
+}
+
 static struct rect window_rect(int slot)
 {
     struct window* w = &windows[slot];
@@ -179,7 +191,7 @@ static struct rect window_rect(int slot)
     if (w->maximized)
         return (struct rect){DESKTOP_EDGE, DESKTOP_EDGE, FB_WIDTH - DESKTOP_EDGE * 2,
                              TASKBAR - DESKTOP_EDGE};
-    return (struct rect){w->x, w->y, WIN_W, WIN_H};
+    return (struct rect){w->x, w->y, window_width(w), window_height(w)};
 }
 
 static struct rect content_rect(int slot, struct rect area)
@@ -227,6 +239,10 @@ static void draw_window(struct surface s, int slot, int focused)
     }
     if (w->app.kind == APP_TERM) {
         terminal_draw(&w->app.terminal, target);
+        return;
+    }
+    if (w->app.kind == APP_WEB) {
+        web_draw(target);
         return;
     }
     if (w->app.kind == APP_SETTINGS) {
@@ -356,6 +372,7 @@ static void open_window_instance(enum app_kind kind, const char* title, int new_
     else if (kind == APP_FLAP) { w->x = 225; w->y = 248; }
     else if (kind == APP_SETTINGS) { w->x = 420; w->y = 26; }
     else if (kind == APP_FILES) { w->x = 28; w->y = 124; }
+    else if (kind == APP_WEB) { w->x = 28; w->y = 105; }
     else if (kind == APP_MONITOR) { w->x = 426; w->y = 290; }
     else if (kind == APP_TERM) { w->x = !strcmp(title, "Terminal 2") ? 28 : 314; w->y = 290; }
     else { w->x = 216 + count * 17; w->y = 172 + count * 18; }
@@ -399,6 +416,7 @@ static void window_key(struct window* w, int key)
 {
     struct desktop_app* app = &w->app;
     if (app->kind == APP_TERM) terminal_key(&app->terminal, key);
+    else if (app->kind == APP_WEB) web_key(key);
     else if (app->kind == APP_FILES) {
         struct desktop_browser* browser = &app->browser;
         if (key == '\n' && browser->mode == BROWSE) open_file(browser, browser->selected);
@@ -414,6 +432,10 @@ static void body_click(int slot, struct rect area, int x, int y)
     if (app->kind == APP_TERM && terminal_scrollbar(&app->terminal, body.width,
                                                   x - body.x, y - body.y)) {
         scrolling = slot;
+        return;
+    }
+    if (app->kind == APP_WEB) {
+        if (web_click(body.width, x - body.x, y - body.y)) scrolling = slot;
         return;
     }
     if (app->kind == APP_SETTINGS) {
@@ -464,6 +486,7 @@ static int click(int x, int y)
             if (from_right <= 16) {
                 if (w->app.dirty) status = "Borrador descartado";
                 if (w->pid) process_native_close(w->pid);
+                if (w->app.kind == APP_WEB) web_close();
                 w->used = 0;
                 count--;
             } else if (from_right <= 32) {
@@ -497,6 +520,7 @@ static void scroll_under_mouse(struct mouse_state mouse)
         struct rect area = window_rect(slot);
         if (!in_rect(mouse.x, mouse.y, area.x, area.y, area.width, area.height)) continue;
         if (w->app.kind == APP_TERM) terminal_scroll(&w->app.terminal, -mouse.wheel * 3);
+        if (w->app.kind == APP_WEB) web_scroll(mouse.wheel * 3);
         return;
     }
 }
@@ -524,6 +548,7 @@ static void desktop_run(enum app_kind initial)
     mouse_prefer_absolute();
     seed_files();
     memset(windows, 0, sizeof(windows));
+    web_init();
     count = 0;
     moving = scrolling = fullscreen = -1;
     status = mouse_available() ? 0 : "Raton no detectado. Esc vuelve.";
@@ -552,7 +577,8 @@ static void desktop_run(enum app_kind initial)
             struct rect body = content_rect(scrolling, window_rect(scrolling));
             int held = mouse.buttons & 1;
             int y = held ? mouse.y : mouse.release_y;
-            terminal_drag_scroll(&windows[scrolling].app.terminal, y - body.y);
+            if (windows[scrolling].app.kind == APP_WEB) web_drag_scroll(y - body.y);
+            else terminal_drag_scroll(&windows[scrolling].app.terminal, y - body.y);
             if (!held) scrolling = -1;
         }
         if (moving >= 0) {
@@ -560,8 +586,8 @@ static void desktop_run(enum app_kind initial)
             int held = mouse.buttons & 1;
             int x = held ? mouse.x : mouse.release_x;
             int y = held ? mouse.y : mouse.release_y;
-            w->x = clamp(x - grab_x, 12, 628 - WIN_W);
-            w->y = clamp(y - grab_y, 12, TASKBAR - WIN_H);
+            w->x = clamp(x - grab_x, 12, 628 - window_width(w));
+            w->y = clamp(y - grab_y, 12, TASKBAR - window_height(w));
             if (!held) moving = -1;
         }
         int key;
@@ -575,6 +601,7 @@ static void desktop_run(enum app_kind initial)
             }
             if (key == 27) {
                 struct desktop_app* focused = focus >= 0 ? &windows[order[focus]].app : 0;
+                if (focused && focused->kind == APP_WEB && web_escape()) continue;
                 if (focused && focused->kind == APP_FILES && focused->browser.mode != BROWSE) {
                     focused->browser.mode = BROWSE;
                     focused->browser.status = 0;
@@ -582,6 +609,10 @@ static void desktop_run(enum app_kind initial)
                 }
                 if (fullscreen >= 0) { fullscreen = -1; continue; }
                 goto back;
+            }
+            if (key == '\t' && focus >= 0 && windows[order[focus]].app.kind == APP_WEB) {
+                web_key(key);
+                continue;
             }
             if (key == '\t' && fullscreen < 0) {
                 for (int i = 0; i < focus; i++) if (!windows[order[i]].minimized) {
@@ -606,9 +637,11 @@ static void desktop_run(enum app_kind initial)
             }
         }
         process_background_step();
+        web_step();
         draw(mouse);
     }
 back:
+    web_close();
     process_background_stop();
     for (int i = 0; i < count; i++) {
         struct window* w = &windows[order[i]];
