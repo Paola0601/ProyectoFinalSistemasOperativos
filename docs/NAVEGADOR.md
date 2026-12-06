@@ -5,18 +5,18 @@
 En una terminal de Ubuntu, prepara un servidor de prueba en el anfitrión:
 
 ```sh
-cd ~/proyectos/miniOS-navegador
+cd ~/proyectos/miniOS
 python3 tests/qemu_web.py --serve
 ```
 
 En otra terminal de Ubuntu:
 
 ```sh
-cd ~/proyectos/miniOS-navegador
-make run-net
+cd ~/proyectos/miniOS
+make run
 ```
 
-En el prompt `miniOS>` escribe `desktop`. Abre **NAVEGADOR** y escribe
+Desde el escritorio abre **NAVEGADOR** y escribe
 `http://10.0.2.2:8080/a/inicio.html` en su barra. En la red de usuario de QEMU,
 `10.0.2.2` sirve de puerta de enlace y da acceso al servidor de pruebas del
 anfitrión. Para una prueba externa abre
@@ -33,10 +33,11 @@ anfitrión. Para una prueba externa abre
 3. Usa la **rueda**, la **barra**, **RePág/AvPág** o **Inicio/Fin**. Desde la
    segunda página, comprueba el texto **Fin de la pagina**.
 4. Usa **Atrás**, **Adelante** y **Recargar**. **F5** recarga la página activa.
-   El historial conserva las ocho últimas direcciones. Al borrar la más
-   antigua, la ventana lo indica en su estado.
+   El botón **Historial** muestra las ocho últimas direcciones de la sesión.
+   **Ctrl+L** selecciona la dirección de la página visible para copiarla o editarla.
+   Un intento fallido conserva la última página y su dirección.
 5. En una página corta, pulsa **Guardar** o **Ctrl+S** y escribe un nombre
-   terminado en `.txt`. Abre después la nota en **FILES**. La visita a una
+   terminado en `.txt`. Abre después la nota en **Archivos**. La visita a una
    página consume memoria. Guardar confirma la escritura en el disco virtual.
 6. Con una página esperando respuesta, abre **TERM** desde la barra de tareas
    y ejecuta `echo terminal viva`. El escritorio ejecuta cada etapa de red
@@ -75,6 +76,10 @@ fuente de entropía, fecha y hora de validación y anclas de confianza. La
 prueba en QEMU tendría que aceptar un certificado válido y rechazar nombres
 incorrectos, certificados vencidos y cadenas de confianza inválidas.
 [Certificados en BearSSL](https://www.bearssl.org/x509.html).
+
+YouTube requiere además el entorno de HTML y JavaScript de un navegador moderno,
+reproducción de audio y video y soporte de sus formatos. La demo de miniOS usa
+texto y HTML básico. [Requisitos de YouTube](https://developers.google.com/youtube/iframe_api_reference).
 
 ## Validación
 

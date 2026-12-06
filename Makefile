@@ -244,7 +244,7 @@ test-doom: $(ISO)
 
 .PHONY: test-entrega test-api
 test-entrega: test-api test-contexto test-scheduler test-bloqueo test-sincronizacion \
-             test-deadlocks test-procesos test-gui test-storage test-session test-tftp test-move test-net test-user test-volume test-web test-doom
+             test-deadlocks test-procesos test-gui test-storage test-session test-tftp test-move test-net test-user test-volume test-web test-doom test-unificada
 	grub-file --is-x86-multiboot2 "$(KERNEL)"
 	@echo "PASS entrega: kernel Multiboot2 y pruebas de QEMU"
 
@@ -277,3 +277,8 @@ test-web: $(ISO)
 
 test-web-internet: $(ISO)
 	$(PYTHON) tests/qemu_web.py "$(QEMU)" "$(ISO)" --internet
+
+
+.PHONY: test-unificada
+test-unificada: $(ISO)
+	$(PYTHON) tests/qemu_unificada.py "$(QEMU)" "$(ISO)"

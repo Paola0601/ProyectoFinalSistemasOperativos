@@ -4,21 +4,21 @@
 
 En Ubuntu o WSL 2, desde la copia de trabajo del escritorio:
 
-    cd ~/proyectos/miniOS-escritorio
+    cd ~/proyectos/miniOS
     make run
 
 La ISO se construye en build/miniOS.iso. Arranca GRUB/Multiboot2 y
-muestra la shell en el framebuffer. Escribe **desktop** y pulsa Enter.
+abre el escritorio. Desde Consola, escribe **desktop** para volver.
 En el escritorio, el puntero de la ventana de QEMU señala el punto exacto
 del clic. Si el emulador solo ofrece PS/2 relativo, haz clic dentro de la
 ventana para capturar el ratón y usa Ctrl+Alt+G para liberarlo.
-Esc o el botón TERMINAL recuperan la shell.
+Esc o el botón **CONSOLA** abren la consola de texto.
 
 1. Abre FILE.TXT. Escribe al final del archivo. Enter añade una línea y
    Retroceso borra el último carácter. Shift y Bloq Mayús cambian las letras.
    Ctrl+S guarda el archivo y sincroniza RAMFS si hay un disco dedicado.
 2. Cierra la ventana con X y vuelve a abrir el archivo para ver el cambio.
-   WTEXT abre el mismo editor con FILE.TXT. FILE2.TXT abre otro archivo.
+   **Bloc de notas** abre el editor con FILE.TXT. FILE2.TXT abre otro archivo.
    Cada archivo admite hasta 256 bytes en V1 o 480 en V2.
 3. Abre BRICK y SNAKE. Los dos avanzan mientras el escritorio está abierto.
    Selecciona uno con clic. La barra azul identifica el foco y la gris
@@ -29,7 +29,7 @@ Esc o el botón TERMINAL recuperan la shell.
    ventana libre. Flap se controla con Espacio o Flecha arriba.
 5. Arrastra una barra de título y cierra una ventana con X. Si cierras un
    editor con cambios sin guardar, el escritorio indica que descartó el borrador.
-6. Pulsa TERMINAL y ejecuta **cat FILE.TXT** para mostrar que el editor y la
+6. Pulsa **CONSOLA** y ejecuta **cat FILE.TXT** para mostrar que el editor y la
    shell acceden al mismo RAMFS. Vuelve con **desktop** y sal con Esc.
 7. Desde la shell puedes demostrar el contador compartido con
    **racetest protected**, el ciclo de dos hilos con **deadlocktest** y el
@@ -37,7 +37,7 @@ Esc o el botón TERMINAL recuperan la shell.
 
 La misma ISO incluye **Consola VGA (recuperacion)** en el menú de GRUB.
 Si GTK no funciona en WSL, ejecuta **make**, inicia QEMU con el siguiente
-comando y elige esa opción antes de que termine la cuenta regresiva:
+comando, pulsa **Esc** durante la espera de GRUB y elige la opción de recuperación.
 
     qemu-system-i386 -accel tcg -cdrom build/miniOS.iso -m 128M -display curses -no-reboot
 
@@ -149,7 +149,7 @@ del repositorio. Validación en QEMU x86 TCG, 128 MiB.
   azul petróleo, iconos de aplicación y documento arriba, barra oscura
   inferior y títulos azul/gris. El fondo original es un paisaje pixelado
   de montañas y un planeta. El icono DOOM abre Freedoom al arrancar con
-  `make run-doom`. FLAP es un juego pequeño propio.
+  `make run`. FLAP es un juego pequeño propio.
 
 ## Orden de ampliación
 
@@ -174,3 +174,20 @@ selecciona recuperación VGA y comprueba que la shell sigue operativa.
 Capturas y salida serie
 quedan en build/test-results/. La captura manual de ratón en la ventana
 GTK de WSLg se puede verificar con **make run**.
+
+
+## Edición y temas
+
+El Bloc, la barra de direcciones y los nombres de archivos usan **Ctrl+A**,
+**Ctrl+C**, **Ctrl+X**, **Ctrl+V**, **Ctrl+Z** y **Ctrl+Y**. Usa **Mayús+←/→**
+para extender la selección o **Ctrl+B** para retroceder un carácter en una línea.
+El historial conserva ocho cambios y el portapapeles vive en miniOS. Solo
+**Ctrl+S** guarda la nota.
+
+En **TERM**, arrastra sobre una salida para seleccionarla o usa **Ctrl+A** en el
+borrador. **Ctrl+Mayús+C/V** copian o pegan una línea. **Ctrl+C** cancela el
+borrador actual. `kill PID` permite cancelar las tareas de fondo que admite TERM.
+
+En **AJUSTE → Tema** elige celeste, morado, rosado o verde. Vuelve y pulsa
+**Guardar ajustes** para recuperarlo al reiniciar. La barra muestra la fecha y
+hora del RTC virtual. Los temas usan la ilustración original del escritorio.

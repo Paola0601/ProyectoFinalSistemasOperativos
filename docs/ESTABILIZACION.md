@@ -5,18 +5,18 @@
 En Ubuntu/WSL 2, desde el repositorio de trabajo:
 
 ```sh
-cd ~/proyectos/miniOS-estabilizacion
+cd ~/proyectos/miniOS
 make
 grub-file --is-x86-multiboot2 build/kernel.elf
 make run
 ```
 
-En el prompt escribe `desktop`. QEMU entrega un framebuffer RGB de 1024×768
+Se abre el escritorio al terminar el arranque. QEMU entrega un framebuffer RGB de 1024×768
 si está disponible. GRUB conserva 800×600 y 640×480 como alternativas. El
 escritorio mantiene coordenadas lógicas de 640×480 y convierte posiciones de
 pantalla a esa cuadrícula. La consola VGA sigue disponible en el menú de GRUB.
 
-- **Ventana anfitriona.** Agranda QEMU arrastrando el borde o usa **View → Fullscreen**.
+- **Ventana anfitriona.** Agranda QEMU arrastrando el borde o usa **View → Fullscreen** o **Ctrl+Alt+F**.
   `make run-fullscreen` inicia QEMU en pantalla completa. GTK tiene activado el
   ajuste de la imagen al tamaño de la ventana.
 - **Ventana dentro de miniOS.** Usa `+` para maximizar, `-` para minimizar y
@@ -30,7 +30,7 @@ pantalla a esa cuadrícula. La consola VGA sigue disponible en el menú de GRUB.
    la barra y ejecuta `start brick`, o `start snake` para otra instancia.
 2. Devuelve el foco a TERM y ejecuta `htop`. Se ven PID, nombre, tipo de tarea,
    estado, ticks y turnos reales. Las teclas de juego llegan a la ventana
-   enfocada. El botón **MONITOR** muestra los estados y ticks mientras se
+   enfocada. El botón **MONITOR** muestra los estados y turnos mientras se
    actualizan los juegos. El escritorio admite tres ventanas, así que cierra
    o alterna la demo con TERM para abrir el monitor.
 3. Pulsa **↑** para recuperar un comando, edítalo y ejecútalo. **↓** vuelve al
@@ -39,7 +39,7 @@ pantalla a esa cuadrícula. La consola VGA sigue disponible en el menú de GRUB.
    permiten desplazarte por la salida. **Inicio** lleva al primer bloque y
    **Fin** vuelve al prompt. Mientras lees la salida, las flechas avanzan línea
    por línea. En TERM también puedes arrastrar la barra a la derecha.
-4. Cierra los juegos. Abre **WTEXT** o crea una nota desde **FILES**. Escribe
+4. Cierra los juegos. Abre **Bloc de notas** o crea una nota desde **Archivos**. Escribe
    texto. **Ctrl+S** guarda el archivo. Desde TERM o desde la shell, consúltalo
    con `cat FILE.TXT` o `cat nombre.txt`, según el archivo editado.
 5. Abre **AJUSTE**, cambia la hora a 12 h y activa el fondo de alto contraste.
@@ -47,7 +47,7 @@ pantalla a esa cuadrícula. La consola VGA sigue disponible en el menú de GRUB.
    la hora del RTC de QEMU, inicializado con la hora local del anfitrión.
    `ticks` cuenta interrupciones de temporizador desde el arranque.
 6. Elige **Apagar → Guardar y continuar**, vuelve a ejecutar `make run` y abre
-   el mismo archivo desde **FILES**. Comprueba el ajuste y el historial.
+   el mismo archivo desde **Archivos**. Comprueba el ajuste y el historial.
    Para reiniciar la misma máquina usa **Reiniciar → Guardar y continuar**.
    Desde la shell y TERM están `shutdown save|discard|cancel` y
    `reboot save|discard|cancel`. La opción `discard` omite el guardado en ese
@@ -100,11 +100,11 @@ TFTP completo para este tamaño.
 
 ## DNS y HTTP
 
-Arranca con `make run-net`. En el prompt del invitado usa `netinfo` para ver
+Arranca con `make run` y abre TERM. Usa `netinfo` para ver
 IP, puerta de enlace y DNS. `resolve example.com` consulta un registro A.
 La descarga `httpget detectportal.firefox.com 80 /success.txt nota.txt` guarda una
 nota de prueba mediante HTTP. `cat nota.txt` muestra su contenido y FILES permite
-abrirla en WTEXT. `make test-net` usa servidores de prueba en la máquina
+abrirla en el Bloc de notas. `make test-net` usa servidores de prueba en la máquina
 anfitriona. `make test-internet` requiere salida a Internet y usa el servicio de
 prueba de conectividad de Mozilla.
 
@@ -115,14 +115,15 @@ y una fuente de certificados raíz, más verificación del nombre y del reloj.
 
 ## Jugar Freedoom
 
-Desde Ubuntu/WSL, ejecuta `make run-doom`. La primera ejecución descarga
+Desde Ubuntu/WSL, ejecuta `make run`. La primera ejecución descarga
 la versión fijada del motor PureDOOM y Freedoom Phase 2, verifica sus SHA-256
 y deja los archivos en `build/externos`. GRUB monta el WAD como un módulo
 de solo lectura del miniOS. El código de la integración está en
-`platform/doom` y las licencias se incluyen en la ISO opcional.
+`platform/doom` y las licencias se incluyen en la ISO de entrega. La distribución de la ISO debe acompañarse del
+código fuente correspondiente de la integración y del motor GPLv2. El WAD
+es de Freedoom y se incluye con sus avisos de redistribución.
 
-En el prompt de miniOS escribe `doom`, o entra a `desktop` y abre el icono
-**DOOM**. **Flechas** para moverte y girar, **Ctrl** para disparar,
+Abre el icono **DOOM** o ejecuta `doom` desde **Consola**. **Flechas** para moverte y girar, **Ctrl** para disparar,
 **Espacio** para usar, **Esc** para el menú y **F10** para volver a miniOS.
 Abrirlo de nuevo después de F10 reanuda la partida. Si sales desde el menú
 del motor, reinicia miniOS para comenzar otra. El juego usa el teclado y
@@ -140,10 +141,13 @@ make test-gui test-session test-storage test-tftp
 make test-contexto test-scheduler test-bloqueo test-sincronizacion test-deadlocks test-procesos
 ```
 
-- **USB.** La prueba conecta `qemu-xhci` y un `usb-storage` con `USBTEST.TXT`
-  en FAT12. `devices` detecta el controlador PCI. Faltan inicialización xHCI,
-  enumeración del dispositivo y lectura de bloques USB Mass Storage. Montar FAT
-  e importar el archivo dependen de esas operaciones.
+- **USB.** `devices` y **Ajuste → Dispositivos** indican si falta el controlador
+  PCI. Si QEMU ofrece UHCI, miniOS consulta si hay algo conectado en sus puertos.
+  En xHCI identifica el controlador PCI y muestra que el sondeo no está disponible.
+  Quedan pendientes la enumeración USB, el transporte Mass Storage y el montaje
+  del sistema de archivos. La prueba usa un ratón USB emulado para verificar
+  la detección y un disco ATA temporal para los archivos.
+  [Controladores USB de QEMU](https://www.qemu.org/docs/master/system/devices/usb.html).
 - **HTTPS.** [BearSSL](https://www.bearssl.org/x509.html) es una opción para
   evaluar. Primero habría que exponer TCP como un flujo bidireccional para la
   negociación TLS, proporcionar entropía y usar fecha y hora del RTC. Después
@@ -158,3 +162,33 @@ make test-contexto test-scheduler test-bloqueo test-sincronizacion test-deadlock
 Fuentes técnicas: [Opciones de QEMU](https://www.qemu.org/docs/master/system/invocation.html),
 [emulación NE2000 de QEMU](https://github.com/qemu/qemu/blob/master/hw/net/ne2000.c)
 y [RFC 1350 de TFTP](https://www.rfc-editor.org/rfc/rfc1350.html).
+
+
+## Guion para el ingeniero
+
+| Requisito | Cómo mostrarlo |
+| --- | --- |
+| Kernel y arranque | Arranca la ISO en QEMU. En Consola, ejecuta `info` y explica GRUB/Multiboot2. |
+| Shell | Abre TERM, ejecuta `help red` y recorre las líneas con RePág y AvPág. |
+| Procesos y PCB | Abre Archivos y un juego. En TERM, usa `ps` o `htop` para ver sus PID. |
+| Planificación | En Consola, ejecuta `schedtest` para mostrar Round Robin y el reparto de turnos. |
+| Hilos y sincronización | Compara los contadores de `racetest` sin protección y con semáforo. |
+| Memoria y paginación | Ejecuta `framesinfo`, `pagingtest` y consulta `help sistema` para ver los diagnósticos disponibles. |
+| E/S | Muestra el teclado, el ratón, el reloj y el diagnóstico con `devices`. |
+| Archivos virtuales | Escribe una nota, guarda con Ctrl+S y comprueba que reaparezca tras reiniciar. |
+| Deadlocks | Compara `deadlocktest` con `deadlocktest safe` y explica el ciclo de espera. |
+
+Abre dos páginas enlazadas en el **Navegador** para explicar DNS, TCP y HTTP.
+Mientras se carga la página lenta, escribe en TERM. Para el video de la defensa,
+muestra la página abierta, su URL recuperada con Ctrl+L y la nota guardada.
+Lee [la prueba del navegador](NAVEGADOR.md) para arrancar el servidor HTTP local.
+
+**Modelo de ejecución.** Archivos, Navegador, Bloc de notas, Brick, Snake y Flap
+tienen un PID y un hilo de kernel con pila propia. Sus turnos son breves y los
+activa el escritorio. Usan memoria compartida con el kernel. TERM, Configuración
+y el propio Monitor son componentes del escritorio. Freedoom toma teclado y
+pantalla en modo exclusivo hasta F10.
+
+**Pruebas.** Ejecuta `make test-entrega` para las pruebas locales de la ISO,
+`make test-web-internet` para el invitado con acceso HTTP externo y
+`make test-unificada` para arranque, atajos, fecha, temas, procesos y USB.

@@ -2,34 +2,29 @@
 
 Base x86 de 32 bits en C, C++ y Assembly, cargada por GRUB/Multiboot2.
 
-## Compilar y ejecutar en Ubuntu / WSL
+## Compilar y arrancar en Ubuntu o WSL
 
-Herramientas: GCC y G++ con soporte -m32, binutils, make, grub-mkrescue,
-xorriso, Python 3 y qemu-system-i386. El arranque actual usa GAS (boot.S), no NASM.
+Instala GCC y G++ con soporte de 32 bits, binutils, make, GRUB para BIOS,
+xorriso, Python 3, GNU Make 4.3 o posterior y QEMU con GTK. Desde la copia de trabajo:
 
 ```sh
-make -B
-grub-file --is-x86-multiboot2 build/kernel.elf
+cd ~/proyectos/miniOS
 make run
 ```
 
-Si la ventana gráfica no funciona en WSL, abre la misma ISO con curses y elige
-**Consola VGA (recuperacion)** en GRUB antes de que termine la cuenta regresiva:
+El objetivo genera `build/miniOS.iso` y abre el escritorio con red de usuario.
+En la primera compilación descarga y verifica las versiones fijadas de PureDOOM
+y Freedoom. Después usa la caché local en `build/externos`.
 
-```sh
-qemu-system-i386 -accel tcg -cdrom build/miniOS.iso -m 128M -display curses -no-reboot
-```
+**TERM** abre una ventana de comandos. **CONSOLA** o **Esc** salen del escritorio.
+Escribe `desktop` para volver. Para recuperar el modo VGA, pulsa **Esc** durante
+la espera de GRUB y elige **Consola VGA (recuperacion)**. `make run-nox` conserva
+el modo consola para diagnóstico con salida del invitado por el puerto serie.
 
-`make run-nox` muestra salida serie, pero por ahora NO recibe entrada serie:
-la shell lee el teclado PS/2 emulado. No instalar el miniOS en el disco real.
-
-Comandos: `help`, `info`, `echo texto`, `clear`. Lineas de hasta 127
-caracteres; si se excede el limite, se rechaza toda la orden. Retroceso permite editar.
-Espacios y tabulaciones separan comando y argumentos; distingue mayusculas.
-
-Ver `docs/CONSOLA.md` para integrar nuevos comandos. La [guía de estabilización](docs/ESTABILIZACION.md)
-incluye la demo del escritorio, guardado, energía y TFTP local.
-La [guía del navegador](docs/NAVEGADOR.md) explica cómo abrir páginas HTTP y seguir enlaces desde miniOS.
+Consulta [la demo de la versión unificada](docs/ESTABILIZACION.md),
+[los controles del escritorio](docs/ESCRITORIO.md) y
+[la prueba del navegador](docs/NAVEGADOR.md). El comando `make test-entrega`
+ejecuta la batería local en QEMU con discos de prueba.
 
 ## Probar el cambio de contexto cooperativo
 
@@ -112,9 +107,11 @@ para recuperar los archivos tras apagar. Prueba automatizada:
 
 ## Escritorio en QEMU
 
-Desde Ubuntu o WSL 2, ejecuta **make run** y escribe **desktop** en la
-shell del miniOS. La consola y el escritorio se incluyen en **build/miniOS.iso**. Con el raton puedes abrir iconos, elegir ventanas, arrastrar
-sus barras y cerrarlas. **Esc** o el boton **TERMINAL** vuelven a la shell.
-**make test-gui** comprueba el escritorio y guarda capturas reales en
-build/test-results/. El menú de GRUB incluye una opción de recuperación VGA.
-Consulta [la guia de demostracion y el diagnostico](docs/ESCRITORIO.md).
+Con `make run`, abre **TERM**, **Archivos**, **Bloc de notas**, **NAVEGADOR** o un
+juego desde la misma sesión. El botón **+** maximiza una ventana y **F11**
+activa su pantalla completa dentro del escritorio. **Ctrl+Alt+F** cambia
+la pantalla completa del emulador GTK. `make run-fullscreen` arranca en
+ese modo con la misma ISO.
+
+`make test-gui` comprueba las ventanas y guarda capturas reales en
+`build/test-results`. Consulta [la guia de demostracion y el diagnostico](docs/ESCRITORIO.md).

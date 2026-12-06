@@ -17,9 +17,9 @@ en esta tarea. Debe validarse la reproduccion en otra instalacion del equipo.
 
 ## Obtener la fuente correcta
 
-En el equipo de desarrollo, entra en la copia de estabilización:
+En el equipo de desarrollo, entra en la copia unificada.
 
-    cd ~/proyectos/miniOS-estabilizacion
+    cd ~/proyectos/miniOS
     git status -sb
 
 Para reproducir una entrega publicada, clona el repositorio y selecciona el
@@ -97,7 +97,7 @@ El kernel lee ambos formatos. Si la ruta ya contiene una imagen de miniOS,
 su formato y contenido se conservan. make test-volume prueba la lectura de
 una imagen V1 anterior y la persistencia de V2.
 
-Usa Ctrl+S desde WTEXT o syncfs desde la shell para confirmar el guardado.
+Usa Ctrl+S desde el Bloc de notas o syncfs desde la shell para confirmar el guardado.
 Después de reiniciar con reboot save, cat nombre lee la nota guardada.
 La misma imagen de disco conserva los datos entre ejecuciones de QEMU.
 Para practicar con un disco aparte, usa make run RAMFS_IMAGE=build/demo-entrega.img.
@@ -105,10 +105,10 @@ Ante un fallo de escritura, usa diskinfo para comprobar el estado.
 
 ## Freedoom
 
-    make run-doom
+    make run
 
-La primera ejecución prepara el motor y los datos libres de Freedoom. En la
-shell escribe doom o abre el icono DOOM desde el escritorio. F10 devuelve
+La primera compilación prepara el motor y los datos libres de Freedoom. Abre
+el icono DOOM en el escritorio o usa doom desde Consola. F10 devuelve
 el control a miniOS. Consulta ESTABILIZACION.md para los controles.
 
 ## Mensajes entre procesos

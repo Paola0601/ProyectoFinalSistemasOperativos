@@ -162,8 +162,19 @@ def local_case(vm, host):
     address(vm, "https://example.com/")
     vm.wait_serial(b"[web] HTTPS requiere TLS y validar el certificado")
 
-    address(vm, base + "/nota")
+    # El intento HTTPS no sustituye la direccion de la pagina visible.
+    for key in ("ctrl-l", "ctrl-x", "ctrl-z", "ctrl-y", "ctrl-v", "ret"):
+        vm.key(key)
     loaded(vm, 7)
+    wait_for(lambda: page(vm, "Respuesta lenta"))
+    vm.click(335, 135)
+    wait_for(lambda: page(vm, "Historial de esta sesion"))
+    vm.click(100, 209)  # La primera pagina visitada.
+    loaded(vm, 8)
+    wait_for(lambda: page(vm, "Inicio del navegador"))
+
+    address(vm, base + "/nota")
+    loaded(vm, 9)
     wait_for(lambda: page(vm, NOTE.decode()))
     vm.click(255, 135)
     vm.type("web.txt\n")
