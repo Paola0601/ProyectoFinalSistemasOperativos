@@ -13,7 +13,7 @@ como mecanismos implementados.
 | Concurrencia | Programa threads y contextos conservados | No SMP |
 | Sincronizacion | Semaforos/mutexes y contador sin/con proteccion | No protege globalmente todo RAMFS para cualquier uso concurrente |
 | Bloqueos mutuos | Registro de propietarios/esperas, detector de ciclos y demo/control | Detector de mutexes, no de todos los recursos posibles |
-| Entrada/salida | VGA, framebuffer RGB, PS/2 por IRQ, COM1 de salida, PIC/PIT y disco ATA | Sin recepción serie ni controladores de almacenamiento USB |
+| Entrada/salida | VGA, framebuffer RGB, PS/2 por IRQ, COM1 de salida, PIC/PIT, disco ATA y lectura USB UHCI | USB limitado a texto en la raíz de FAT12 |
 | Memoria principal | Bitmaps de frames, reservas, paginas de datos y pilas dinamicas | Sin heap general de aplicaciones |
 | Memoria virtual | Tablas x86, PG activo, mapeo/consulta/desmapeo y prueba MMU | Directorio separado para la demo ELF32; los hilos internos comparten el mapa del kernel |
 | Archivos | RAMFS con directorios y persistencia ATA; scripts ejecutados desde copia | 16 × 256 bytes en V1 o 24 × 480 bytes en V2, formato propio |

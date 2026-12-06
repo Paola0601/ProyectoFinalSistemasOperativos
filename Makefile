@@ -247,7 +247,7 @@ test-doom: $(ISO)
 
 .PHONY: test-entrega test-api
 test-entrega: test-api test-contexto test-scheduler test-bloqueo test-sincronizacion \
-             test-deadlocks test-procesos test-gui test-storage test-session test-tftp test-move test-net test-user test-volume test-web test-doom test-unificada
+             test-deadlocks test-procesos test-gui test-storage test-session test-tftp test-move test-net test-user test-volume test-web test-doom test-unificada test-usb
 	grub-file --is-x86-multiboot2 "$(KERNEL)"
 	@echo "PASS entrega: kernel Multiboot2 y pruebas de QEMU"
 
@@ -292,3 +292,7 @@ $(BUILD)/usb-prueba.img: | $(BUILD)
 
 run-usb: QEMU_USB = $(QEMU_USB_DRIVE)
 run-usb: $(USB_IMAGE) run
+
+.PHONY: test-usb
+test-usb: $(ISO)
+	$(PYTHON) tests/qemu_usb.py "$(QEMU)" "$(ISO)"

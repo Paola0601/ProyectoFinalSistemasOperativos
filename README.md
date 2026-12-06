@@ -23,7 +23,7 @@ el modo consola para diagnóstico con salida del invitado por el puerto serie.
 
 Consulta [la demo de la versión unificada](docs/ESTABILIZACION.md),
 [los controles del escritorio](docs/ESCRITORIO.md) y
-[la prueba del navegador](docs/NAVEGADOR.md). El comando `make test-entrega`
+[la prueba del navegador](docs/NAVEGADOR.md) y [la prueba USB](docs/USB.md). El comando `make test-entrega`
 ejecuta la batería local en QEMU con discos de prueba.
 
 ## Probar el cambio de contexto cooperativo

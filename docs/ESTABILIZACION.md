@@ -141,13 +141,8 @@ make test-gui test-session test-storage test-tftp
 make test-contexto test-scheduler test-bloqueo test-sincronizacion test-deadlocks test-procesos
 ```
 
-- **USB.** `devices` y **Ajuste → Dispositivos** indican si falta el controlador
-  PCI. Si QEMU ofrece UHCI, miniOS consulta si hay algo conectado en sus puertos.
-  En xHCI identifica el controlador PCI y muestra que el sondeo no está disponible.
-  Quedan pendientes la enumeración USB, el transporte Mass Storage y el montaje
-  del sistema de archivos. La prueba usa un ratón USB emulado para verificar
-  la detección y un disco ATA temporal para los archivos.
-  [Controladores USB de QEMU](https://www.qemu.org/docs/master/system/devices/usb.html).
+- **USB.** miniOS puede leer archivos TXT de una imagen FAT12 emulada y
+  copiarlos a RAMFS. [Guía de la prueba USB](USB.md).
 - **HTTPS.** [BearSSL](https://www.bearssl.org/x509.html) es una opción para
   evaluar. Primero habría que exponer TCP como un flujo bidireccional para la
   negociación TLS, proporcionar entropía y usar fecha y hora del RTC. Después
