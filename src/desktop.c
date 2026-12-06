@@ -285,6 +285,10 @@ static void draw_window(struct surface s, int slot, int focused)
         settings_draw(&w->app.settings, target);
         return;
     }
+    if (w->app.kind == APP_MONITOR && target.width >= 400) {
+        monitor_details(target, w->app.monitor_offset);
+        return;
+    }
     struct surface content = {surfaces[slot], APP_WIDTH, APP_HEIGHT, APP_WIDTH};
     app_draw(&w->app, content);
     if (w->app.kind == APP_MONITOR) {

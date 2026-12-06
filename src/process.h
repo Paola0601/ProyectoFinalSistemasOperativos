@@ -36,7 +36,7 @@ const char* state_name(tasks::ProcessState state);
 extern "C" {
 #endif
 struct process_summary {
-    uint32_t pid, ticks, turns;
+    uint32_t pid, ticks, turns, ppid, threads;
     const char* name;
     int game, background, application;
     const char* state;

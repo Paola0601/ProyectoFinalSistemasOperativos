@@ -5,6 +5,8 @@ extern "C" {
 #include "string.h"
 }
 namespace {
+experiments::DeadlockResult latest;
+int panel_status;
 void number(uint32_t value)
 {
     char text[10]; size_t length = 0;
@@ -49,4 +51,22 @@ extern "C" int deadlock_demo_commands_init(void)
         "deadlocktest", "muestra un ciclo real de mutexes; safe evita el ciclo", demo
     };
     return shell_register_command(&command);
+}
+
+
+extern "C" void deadlock_panel_run(int ordered)
+{
+    panel_status = experiments::deadlock_demo(ordered != 0, latest) ? (ordered ? 1 : 2) : -1;
+}
+
+extern "C" int deadlock_panel_latest(struct demo_edge* edge, unsigned index)
+{
+    if (edge) {
+        *edge = {};
+        if (panel_status == 2 && index < latest.cycle.length) {
+            const auto& step = latest.cycle.steps[index];
+            *edge = {step.waiter_tid, step.owner_tid, step.resource_name};
+        }
+    }
+    return panel_status;
 }

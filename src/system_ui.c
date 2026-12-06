@@ -9,6 +9,9 @@
 #include "session.h"
 #include "string.h"
 #include "usb_fat.h"
+#include "frames.h"
+#include "paging.h"
+#include "deadlock_demo.h"
 
 #define LABEL 0xe7e8df
 #define ACCENT (system_theme()->accent)
@@ -182,10 +185,50 @@ static void device(struct surface target, int y, const char* label, const char* 
     surface_text(target, 65, y, state, 1, LABEL);
 }
 
+static void memory_value(struct surface target, int y, const char* label, uint32_t n)
+{
+    char text[11];
+    unsigned i = sizeof(text) - 1;
+    text[i] = 0;
+    do { text[--i] = '0' + n % 10; n /= 10; } while (n);
+    surface_text(target, 5, y, label, 1, ACCENT);
+    surface_text(target, 109, y, text + i, 1, LABEL);
+}
+
 void settings_draw(const struct settings_panel* panel, struct surface target)
 {
     surface_fill(target, 0, 0, target.width, target.height, 0x0a1119);
-    if (panel->view == SETTINGS_DEVICES) {
+    if (panel->view == SETTINGS_DEADLOCK) {
+        int status = deadlock_panel_latest(0, 0);
+        surface_text(target, 5, 6, "Espera entre hilos", 1, ACCENT);
+        button(target, 5, 20, 82, "Probar ciclo");
+        button(target, 92, 20, 86, "Caso seguro");
+        if (status == 2) {
+            for (unsigned i = 0; i < 2; ++i) {
+                struct demo_edge edge;
+                deadlock_panel_latest(&edge, i);
+                if (!edge.resource) continue;
+                int y = 43 + 22 * i;
+                memory_value(target, y, "Hilo que espera", edge.waiter);
+                memory_value(target, y + 10, "Hilo propietario", edge.owner);
+                surface_text(target, 145, y + 5, edge.resource, 1, ACCENT);
+            }
+            surface_text(target, 5, 88, "Detector: ciclo encontrado", 1, LABEL);
+        } else {
+            surface_text(target, 5, 49, status == 1 ? "Detector: sin ciclo" :
+                         status < 0 ? "Demo ocupada o con error" : "Ejecuta una prueba", 1, LABEL);
+        }
+        button(target, 5, 100, 68, "Volver");
+    } else if (panel->view == SETTINGS_MEMORY) {
+        uint32_t available, allocated;
+        frames_stats(&available, &allocated);
+        surface_text(target, 5, 6, "Memoria del kernel", 1, ACCENT);
+        memory_value(target, 27, "Frames libres", available);
+        memory_value(target, 46, "Frames usados", allocated);
+        surface_text(target, 5, 66, paging_is_enabled() ? "Paginacion activa" : "Paginacion inactiva", 1, LABEL);
+        surface_text(target, 5, 83, "framesinfo / paginginfo", 1, ACCENT);
+        button(target, 5, 100, 68, "Volver");
+    } else if (panel->view == SETTINGS_DEVICES) {
         device(target, 6, "Teclado", "PS/2 activo");
         device(target, 21, "Raton", mouse_state());
         device(target, 36, "Pantalla", "FB activo");
@@ -211,9 +254,11 @@ void settings_draw(const struct settings_panel* panel, struct surface target)
         button(target, 5, 39, 91, session.high_contrast ? "Contraste: Si" : "Contraste: No");
         button(target, 100, 39, 79, "Tema");
         button(target, 5, 58, 174, "Guardar ajustes");
-        button(target, 5, 77, 174, "Dispositivos");
+        button(target, 5, 77, 91, "Dispositivos");
+        button(target, 100, 77, 79, "Memoria");
         button(target, 5, 96, 78, "Apagar");
         button(target, 92, 96, 87, "Reiniciar");
+        button(target, 5, 117, 87, "Deadlocks");
     } else {
         surface_text(target, 5, 7, panel->view == SETTINGS_REBOOT ? "Reiniciar miniOS" : "Apagar miniOS", 1, ACCENT);
         surface_text(target, 5, 23, "Cambios en archivos y notas", 1, LABEL);
@@ -221,14 +266,19 @@ void settings_draw(const struct settings_panel* panel, struct surface target)
         button(target, 5, 58, 174, "Descartar y continuar");
         button(target, 5, 77, 174, "Cancelar");
     }
-    if (panel->notice) surface_text(target, 5, 120, panel->notice, 1, ACCENT);
+    if (panel->notice) surface_text(target, panel->view == SETTINGS_HOME ? 96 : 5, 121, panel->notice, 1, ACCENT);
 }
 
 void settings_click(struct settings_panel* panel, int x, int y)
 {
     if (x < 5 || x >= 179) return;
     panel->notice = 0;
-    if (panel->view == SETTINGS_DEVICES) {
+    if (panel->view == SETTINGS_DEADLOCK) {
+        if (y >= 20 && y < 35 && (x < 87 || x >= 92)) deadlock_panel_run(x >= 92);
+        else if (x < 73 && y >= 100 && y < 115) panel->view = SETTINGS_HOME;
+        return;
+    }
+    if (panel->view == SETTINGS_DEVICES || panel->view == SETTINGS_MEMORY) {
         if (x < 73 && y >= 100 && y < 115) panel->view = SETTINGS_HOME;
         return;
     }
@@ -254,7 +304,8 @@ void settings_click(struct settings_panel* panel, int x, int y)
         panel->notice = ramfs_disk_sync() ? "Ajustes guardados" : "Solo RAM; revisa diskinfo";
     else if (y >= 77 && y < 92) {
         scan_pci();
-        panel->view = SETTINGS_DEVICES;
-    } else if (y >= 96 && y < 111 && (x < 83 || x >= 92))
+        panel->view = x >= 100 ? SETTINGS_MEMORY : SETTINGS_DEVICES;
+    } else if (y >= 117 && y < 132 && x < 92) panel->view = SETTINGS_DEADLOCK;
+    else if (y >= 96 && y < 111 && (x < 83 || x >= 92))
         panel->view = x < 83 ? SETTINGS_SHUTDOWN : SETTINGS_REBOOT;
 }

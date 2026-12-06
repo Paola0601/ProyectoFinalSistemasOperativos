@@ -335,7 +335,8 @@ int summary_at(size_t slot, process_summary* out)
     Record& record = records[slot];
     refresh(record);
     int background = record.native_step == background_count;
-    *out = {record.pcb.pid, record.cpu_ticks, record.dispatches, record.name,
+    *out = {record.pcb.pid, record.cpu_ticks, record.dispatches,
+            record.pcb.parent_pid, static_cast<uint32_t>(record.pcb.thread_count), record.name,
             record.native_step && !background && !record.native_app, background,
              record.native_step && record.native_app, state_name(record.pcb.state)};
     irq_restore(flags);

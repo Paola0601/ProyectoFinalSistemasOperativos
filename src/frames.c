@@ -328,3 +328,9 @@ int frames_commands_init(void)
     }
     return SHELL_REGISTER_OK;
 }
+
+void frames_stats(uint32_t* available, uint32_t* allocated)
+{
+    *available = free_frames;
+    *allocated = total_frames - free_frames;
+}

@@ -24,6 +24,7 @@ uint32_t frames_alloc_below(uint32_t limite_exclusivo);
 int frames_free(uint32_t physical_address);
 
 /* Registrar comandos framesinfo y frametest sin modificar shell.c. */
+void frames_stats(uint32_t* available, uint32_t* allocated);
 int frames_commands_init(void);
 
 #ifdef __cplusplus

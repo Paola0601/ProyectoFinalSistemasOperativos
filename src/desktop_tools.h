@@ -42,5 +42,6 @@ int browser_click(struct desktop_browser* browser, int width, int height, int x,
 void browser_remember(const char* path);
 void browser_rebase_recent(const char* source, const char* destination);
 void browser_key(struct desktop_browser* browser, int key);
+void monitor_details(struct surface surface, int offset);
 void monitor_draw(struct surface surface, int offset, uint32_t brick_frames, uint32_t snake_frames, uint32_t flap_frames);
 #endif

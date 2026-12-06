@@ -16,6 +16,9 @@ bool deadlock_demo(bool ordered, DeadlockResult& result);
 }
 extern "C" {
 #endif
+struct demo_edge { uint32_t waiter, owner; const char* resource; };
+void deadlock_panel_run(int ordered);
+int deadlock_panel_latest(struct demo_edge* edge, unsigned index);
 int deadlock_demo_commands_init(void);
 #ifdef __cplusplus
 }

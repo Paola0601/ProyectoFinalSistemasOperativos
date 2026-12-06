@@ -2,7 +2,7 @@
 #define MINIOS_SYSTEM_UI_H
 #include "framebuffer.h"
 
-enum settings_view { SETTINGS_HOME, SETTINGS_THEMES, SETTINGS_DEVICES, SETTINGS_SHUTDOWN, SETTINGS_REBOOT };
+enum settings_view { SETTINGS_HOME, SETTINGS_THEMES, SETTINGS_DEVICES, SETTINGS_MEMORY, SETTINGS_DEADLOCK, SETTINGS_SHUTDOWN, SETTINGS_REBOOT };
 struct settings_panel {
     enum settings_view view;
     const char* notice;

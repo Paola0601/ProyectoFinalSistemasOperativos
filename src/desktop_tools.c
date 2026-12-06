@@ -638,3 +638,28 @@ void monitor_draw(struct surface surface, int offset, uint32_t brick_frames,
     if (snake_frames) draw_number(surface, 64, 112, snake_frames);
     else surface_text(surface, 64, 112, "Cerrado", 1, DIM);
 }
+
+void monitor_details(struct surface s, int offset)
+{
+    surface_fill(s, 0, 0, s.width, s.height, 0x0a0e14);
+    surface_text(s, 12, 8, "Procesos del kernel", 2, TEXT);
+    static const int columns[] = {12, 64, 116, 224, 290, 349, 408};
+    static const char* const titles[] = {"PID", "PPID", "Programa", "Estado", "Hilos", "Ticks", "Turnos"};
+    for (unsigned i = 0; i < sizeof(columns) / sizeof(*columns); ++i)
+        surface_text(s, columns[i], 36, titles[i], 1, AQUA);
+    unsigned row = 0;
+    for (size_t i = 0; i < PROCESS_SUMMARY_SLOTS; ++i) {
+        struct process_summary p;
+        if (!process_summary_at(i, &p)) continue;
+        int y = 52 + row++ * 17;
+        if ((int)i == offset) surface_fill(s, 5, y - 3, s.width - 10, 14, 0x203749);
+        draw_number(s, columns[0], y, p.pid);
+        draw_number(s, columns[1], y, p.ppid);
+        surface_text(s, columns[2], y, p.name, 1, TEXT);
+        surface_text(s, columns[3], y, p.state, 1, TEXT);
+        draw_number(s, columns[4], y, p.threads);
+        draw_number(s, columns[5], y, p.ticks);
+        draw_number(s, columns[6], y, p.turns);
+    }
+    if (!row) surface_text(s, 12, 52, "Sin procesos registrados", 1, DIM);
+}
