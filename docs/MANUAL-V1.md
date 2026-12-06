@@ -1,36 +1,20 @@
-# Manual de instalacion y uso - candidata 1.0.0-rc1
+# Manual de instalación y uso de miniOS 1.2.0
 
-## Entorno
+## Instalar y obtener el código
 
-Windows con Ubuntu en WSL o Linux con QEMU x86. Herramientas: Git, make,
-GCC/G++ con soporte i386 freestanding, binutils, GRUB (grub-file y
-grub-mkrescue), xorriso, qemu-system-i386 y Python 3. Las pruebas Python usan
-solo la biblioteca estandar. El entorno probado esta en VALIDACION-V1.md.
+Consulta los [pasos del README](../README.md#instalar-y-arrancar) para Windows
+con WSL 2 o Ubuntu nativo. Para ejecutar la entrega que se cita en el informe,
+clona el repositorio y selecciona la etiqueta de defensa en una copia limpia.
 
-En Ubuntu, los paquetes habituales para preparar el entorno son:
+```bash
+git switch --detach v1.2.0
+make run
+```
 
-    sudo apt update
-    sudo apt install build-essential gcc-multilib g++-multilib binutils git python3 grub-common grub-pc-bin xorriso qemu-system-x86 qemu-system-gui
-
-Esos comandos son instrucciones de preparacion, no una instalacion ejecutada
-en esta tarea. Debe validarse la reproduccion en otra instalacion del equipo.
-
-## Obtener la fuente correcta
-
-En el equipo de desarrollo, entra en la copia unificada.
-
-    cd ~/proyectos/miniOS
-    git status -sb
-
-Para reproducir una entrega publicada, clona el repositorio y selecciona el
-commit que el equipo indique en el informe. Comprueba que la rama seleccionada
-contenga las funciones que vas a demostrar.
-
-## Compilar y arrancar
-
-    make
-    grub-file --is-x86-multiboot2 build/kernel.elf
-    make run
+El arranque compila la ISO, abre el escritorio, conecta la red de usuario de
+QEMU y monta el USB FAT32 emulado de solo lectura. El disco ATA conserva notas
+y ajustes. Para ensayar con un disco temporal usa la orden del
+[guion de defensa](DEFENSA.md).
 
 Si WSL no muestra la ventana, ejecutar dentro de Ubuntu/Windows Terminal:
 
@@ -161,6 +145,12 @@ su modelo de PCB y TCB en el kernel.
     racetest protected
     deadlocktest
     deadlocktest safe
+
+Desde **Configuración → Deadlocks**, **Probar ciclo** y **Caso seguro**
+guardan una traza de los propietarios y las esperas. **Siguiente** recorre
+las capturas hasta la limpieza del ciclo o la finalización de ambos hilos.
+Para el recorrido de los nueve requisitos y el arranque con FAT32
+emulado, consulta [DEFENSA.md](DEFENSA.md).
 
 Usar help para archivos y otros comandos. Los resultados PASS indican los
 casos comprobados, no que un programa arbitrario pueda ejecutarse sin fallos.

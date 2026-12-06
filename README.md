@@ -1,30 +1,179 @@
 # miniOS educativo
 
-Base x86 de 32 bits en C, C++ y Assembly, cargada por GRUB/Multiboot2.
+Sistema operativo universitario para x86 de 32 bits. Usa C, C++ y Assembly.
+Desde la misma ISO puedes usar el escritorio, la consola, RAMFS, el navegador HTTP,
+Pinky, el monitor de procesos y los juegos, incluido Freedoom.
 
-## Compilar y arrancar en Ubuntu o WSL
+## Instalar y arrancar
 
-Instala GCC y G++ con soporte de 32 bits, binutils, make, GRUB para BIOS,
-xorriso, Python 3, GNU Make 4.3 o posterior y QEMU con GTK. Desde la copia de trabajo:
+Se necesita un equipo x86-64 con Ubuntu o Windows con Ubuntu en WSL 2 y
+soporte gráfico WSLg. En Windows, si todavía falta Ubuntu, abre PowerShell
+como administrador y ejecuta `wsl --install -d Ubuntu`. Completa la instalación
+y abre Ubuntu. [Instalación de WSL](https://learn.microsoft.com/windows/wsl/install/) ·
+[Aplicaciones gráficas en WSL](https://learn.microsoft.com/windows/wsl/tutorials/gui-apps)
 
-```sh
-cd ~/proyectos/miniOS
+En **Ubuntu o WSL**, instala las dependencias. El proyecto usa GNU Make 4.3 o posterior.
+
+```bash
+sudo apt update
+sudo apt install git make gcc g++ binutils grub-common grub-pc-bin xorriso qemu-system-x86 qemu-system-gui python3 curl ca-certificates
+
+mkdir -p ~/proyectos
+cd ~/proyectos
+git clone https://github.com/Paola0601/ProyectoFinalSistemasOperativos.git miniOS
+cd miniOS
 make run
 ```
 
-El objetivo genera `build/miniOS.iso` y abre el escritorio con red de usuario.
-En la primera compilación descarga y verifica las versiones fijadas de PureDOOM
-y Freedoom. Después usa la caché local en `build/externos`.
+Si ya tienes el repositorio, usa tu copia existente. Para reproducir la
+versión de defensa puedes seleccionar `git switch --detach v1.2.0` desde
+una copia limpia y volver a ejecutar `make run`.
 
-**TERM** abre una ventana de comandos. **CONSOLA** o **Esc** salen del escritorio.
-Escribe `desktop` para volver. Para recuperar el modo VGA, pulsa **Esc** durante
-la espera de GRUB y elige **Consola VGA (recuperacion)**. `make run-nox` conserva
-el modo consola para diagnóstico con salida del invitado por el puerto serie.
+**`make run` es el arranque completo.** Compila `build/miniOS.iso`, abre QEMU
+con escritorio, red y una memoria FAT32 de demostración de solo lectura.
+El disco ATA `.minios-data.img` guarda notas y ajustes. Para ensayar con un
+disco aparte, usa el mismo objetivo con una ruta nueva:
 
-Consulta [la demo de la versión unificada](docs/ESTABILIZACION.md),
-[los controles del escritorio](docs/ESCRITORIO.md) y
-[la prueba del navegador](docs/NAVEGADOR.md) y [la prueba USB](docs/USB.md). El comando `make test-entrega`
-ejecuta la batería local en QEMU con discos de prueba.
+```bash
+demo_dir=$(mktemp -d)
+make run RAMFS_IMAGE="$demo_dir/defensa.img"
+```
+
+La primera compilación descarga y verifica las versiones fijadas de PureDOOM
+y Freedoom. Las siguientes reutilizan la caché de `build/externos`. Abre
+**DOOM** desde el escritorio para jugar Freedoom.
+
+**TERM** abre una terminal gráfica. **CONSOLA** o **Esc** vuelven al shell
+de texto. Escribe `desktop` para regresar. **Ctrl+Alt+F** alterna la pantalla
+completa de QEMU. Para recuperar VGA de texto, usa el menú de GRUB.
+
+## Pruebas que puedes copiar
+
+Escribe estas órdenes **dentro de miniOS**, una por línea. Los bloques de
+GitHub se pueden copiar al anfitrión. Para llevarlos al invitado, escríbelos
+en TERM. En TERM, Ctrl+Shift+C y Ctrl+Shift+V usan el portapapeles interno de miniOS.
+
+### Archivos y USB
+
+```text
+help
+mkdir defensa
+cd defensa
+pwd
+touch nota.txt
+write nota.txt Evidencia de miniOS
+cp nota.txt copia.txt
+cat copia.txt
+cd /
+syncfs
+devices
+usbcat PRUEBA.TXT
+dmesg
+```
+
+`cat` muestra «Evidencia de miniOS». `usbcat` muestra «Segunda linea desde FAT32»
+y `dmesg` registra el montaje. Puedes abrir el TXT desde **Archivos → USB**
+y copiarlo a RAMFS. Tras guardar y reiniciar, `cat defensa/copia.txt` verifica
+la persistencia. [Detalle del lector USB](docs/USB.md)
+
+### Procesos y Pinky
+
+En **TERM**, crea y ejecuta un programa que pide dos números:
+
+```text
+touch comparar.pky
+write comparar.pky leer a; leer b; comparar a b
+run pinky comparar.pky
+```
+
+En **TERM 2**, ejecuta `htop live` y mira el PID en estado `Blocked`.
+Vuelve a TERM, escribe `8` y luego `5`. El programa imprime «Mayor 8» y el
+mismo PID pasa a `Exited`. Consulta también `ps`.
+
+En **CONSOLA**, usa estas pruebas del kernel:
+
+```text
+info
+schedtest
+racetest
+racetest protected
+framesinfo
+frametest
+paginginfo
+pagingtest
+deadlocktest
+deadlocktest safe
+desktop
+```
+
+`schedtest` muestra `ABCABCABC`. El contador del experimento da 10 sin
+protección y 20 con semáforo. En **Configuración → Deadlocks** puedes recorrer
+el ciclo y su limpieza paso a paso. [Guion de los nueve requisitos](docs/DEFENSA.md)
+
+### Internet y navegador
+
+La red de usuario de QEMU está activa al arrancar con `make run`. Para la
+prueba externa, Ubuntu o WSL debe poder consultar DNS y conectarse por HTTP.
+En **TERM**, ejecuta:
+
+```text
+netinfo
+resolve detectportal.firefox.com
+httpget detectportal.firefox.com 80 /success.txt red.txt
+cat red.txt
+devices
+```
+
+Después de la primera operación de red, `devices` muestra NE2000 activo.
+
+En **NAVEGADOR**, prueba `http://detectportal.firefox.com/success.txt`. El texto
+esperado contiene `success` y depende de la disponibilidad del servidor. El
+navegador admite HTTP con texto y HTML básico. HTTPS y YouTube quedan fuera
+del alcance de esta versión.
+
+Para una demo reproducible en la misma sesión, ejecuta
+`python3 tests/qemu_web.py --serve` en otra terminal de **Ubuntu** y abre
+`http://10.0.2.2:8080/a/inicio.html` en miniOS. El servidor local proporciona
+dos páginas enlazadas para practicar el historial y la navegación.
+[Guía del navegador](docs/NAVEGADOR.md) ·
+[Red de usuario de QEMU](https://www.qemu.org/docs/master/system/devices/net.html)
+
+## Arquitectura
+
+```mermaid
+flowchart TD
+    A["QEMU BIOS y GRUB"] --> B["Multiboot2 → entrada Assembly → kmain"]
+    B --> C["Kernel x86"]
+    C --> D["Frames físicos y tablas de páginas"]
+    C --> E["PIT e interrupciones → Round Robin"]
+    E --> F["PCB, TCB, IPC, semáforos y mutexes"]
+    F --> X["Detector de ciclos"]
+    C --> G["Shell y escritorio"]
+    G --> H["TERM, Monitor, Pinky y juegos"]
+    G --> I["RAMFS → disco ATA virtual"]
+    G --> J["Lector TXT → FAT12/FAT32 → UHCI"]
+    G --> K["Navegador → DNS, TCP y HTTP → NE2000"]
+    C --> L["PS/2, ratón y framebuffer"]
+```
+
+## Versiones para el informe
+
+| Etiqueta | Qué identifica |
+| --- | --- |
+| [v1.0.0-consola](https://github.com/Paola0601/ProyectoFinalSistemasOperativos/tree/v1.0.0-consola) | Último hito antes del escritorio. Incluye el shell, el editor de consola y los procesos con IPC. |
+| [v1.1.0-unificada](https://github.com/Paola0601/ProyectoFinalSistemasOperativos/tree/v1.1.0-unificada) | Escritorio, shell, navegador y Freedoom en una sola ISO. |
+| [v1.2.0](https://github.com/Paola0601/ProyectoFinalSistemasOperativos/tree/v1.2.0) | Entrega de defensa con FAT32 en el arranque normal, Pinky interactivo y traza de deadlocks. |
+
+## Validación y documentación
+
+```bash
+make test-entrega
+```
+
+La batería usa QEMU y discos de prueba. Puedes probar la conectividad externa
+por separado con `make test-web-internet` si el servidor de prueba está
+disponible. Consulta el [manual](docs/MANUAL-V1.md), el
+[guion de defensa](docs/DEFENSA.md) y la [validación](docs/VALIDACION-V1.md).
 
 ## Probar el cambio de contexto cooperativo
 

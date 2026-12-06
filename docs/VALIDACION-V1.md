@@ -1,4 +1,4 @@
-# Validacion de la candidata miniOS 1.0.0-rc1
+# Validación de miniOS
 
 Fecha: 26/11/2026. Rama de trabajo: feat/paola-procesos-ipc-v1.
 Base compartida: 78c8d6736d09cbd80686c8d1f0e80bfaff7c97ba.
@@ -89,3 +89,53 @@ Ejecuta make test-entrega para repetir los casos de la versión que presentes.
 Para el ensayo prepara una imagen aparte con make run RAMFS_IMAGE=build/defensa.img.
 Guarda el resultado de make test-entrega junto al informe y anota el commit y la
 máquina utilizados para poder repetir la demostración.
+
+## Ensayo de la candidata de defensa
+
+Se usó la ISO integrada de la rama `feat/paola-version-unificada`, con
+`16ecd96010edfee62c1e2ae7e9a79c96f91f503e` como base y los cambios locales
+de la candidata. El ensayo usó un disco ATA temporal y un USB emulado
+FAT32 de solo lectura.
+
+| Ensayo en QEMU | Resultado observado |
+| --- | --- |
+| Pinky y dos TERM | El PID 100 pasó de `Blocked` a `Exited` y TERM 1 mostró «Mayor 8». La prueba también cubre el empate, el mayor en el segundo argumento, una entrada inválida y la cancelación. |
+| Panel Deadlocks | La captura del ciclo mostró R1 con dueño 1 y espera 2, y R2 con dueño 2 y espera 1. En la última captura, ambos mutexes quedaron libres y el PID 100 de Pinky continuó en espera y después terminó. El caso seguro mostró dos hilos terminados. |
+| Round Robin | `schedtest` mostró `ABCABCABC` con quantum de tres ticks. |
+| Contador compartido | `racetest` obtuvo 10 con actualizaciones perdidas. `racetest protected` obtuvo 20 con el semáforo. |
+| Frames y paginación | `frametest` obtuvo dos frames distintos, los devolvió y rechazó un segundo intento de liberación. `pagingtest` verificó mapeo, consulta y desmapeo. |
+| USB FAT32 | `usbcat PRUEBA.TXT` mostró «Lectura USB en miniOS» y «Segunda linea desde FAT32». `dmesg` registró el montaje de solo lectura y el hash de la imagen USB se conservó. |
+| Persistencia | Tras `syncfs` y `reboot save`, `cat defensa/copia.txt` volvió a mostrar «Evidencia de miniOS». |
+
+Las capturas están en `build/test-results/deadlocks-ciclo.png`,
+`deadlocks-limpieza.png`, `deadlocks-seguro.png`,
+`pinky-blocked-dos-term.png` y `pinky-exited-dos-term.png` del mismo
+directorio. El registro de Consola quedó en
+`build/test-results/ensayo-defensa-consola.log`. El USB físico sigue
+pendiente de verificar en Windows → WSL → QEMU.
+
+La batería `make -j4 test-entrega` terminó con
+`PASS entrega: kernel Multiboot2 y pruebas de QEMU`. El registro completo
+está en `build/revision-defensa-final.log`. El disco de notas habitual
+conservó el mismo SHA-256 antes y después de las pruebas.
+
+SHA-256 de `build/miniOS.iso` ensayada:
+`31707ee7fc7aefcee1d19dcb690fcf4bb2778c6ea64321a74b0a44f494b73c68`.
+
+## Verificación de la versión publicada
+
+La versión `v1.2.0` pasó `make -j4 test-entrega` y la prueba externa
+`make test-web-internet`. En QEMU se abrió
+`http://detectportal.firefox.com/success.txt` y se leyó `success`.
+El log completo de la batería está en `build/release-tests.log`.
+
+Se verificó también que los hitos históricos `9492a4b` (consola) y
+`35e0303` (escritorio unificado) compilaran una ISO arrancable con
+`FREEDOOM=0`.
+
+SHA-256 de la ISO de defensa 1.2.0 ensayada:
+`c828fcca552727d3db534799e06bf25453ba997adccd604626a7c69d6dd0934f`.
+
+El arranque normal se probó en una sola sesión de QEMU con un disco temporal.
+El escritorio abrió, NE2000 respondió después de la consulta DNS y
+`usbcat PRUEBA.TXT` devolvió el texto de FAT32.
