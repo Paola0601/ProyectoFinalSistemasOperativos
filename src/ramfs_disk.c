@@ -1,5 +1,6 @@
 /* Almacen dedicado de RAMFS en el unidad secundaria del bus IDE primario. */
 #include "ramfs_disk.h"
+#include "klog.h"
 #include "ramfs.h"
 #include "console.h"
 #include "io.h"
@@ -315,6 +316,7 @@ int ramfs_disk_sync(void)
     if (!ata_flush()) return 0;
     active = next;
     generation = version;
+    klog_event("ata", "RAMFS guardado en el disco de datos");
     older_copy = 0;
     problem = 0;
     return 1;

@@ -7,6 +7,7 @@
 #include "mouse.h"
 #include "framebuffer.h"
 #include "usermode.h"
+#include "klog.h"
 
 extern void (*const irq_stubs[16])(void);
 
@@ -19,7 +20,12 @@ void irq_init(void)
     if (fb_ready()) mouse_init();
     pit_init();
     pic_enable_input_timer();
-    if (mouse_available()) pic_enable_mouse();
+    klog_event("teclado", "PS/2 y IRQ1 activos");
+    klog_event("pit", "temporizador e IRQ0 activos");
+    if (mouse_available()) {
+        pic_enable_mouse();
+        klog_event("raton", "entrada PS/2 disponible");
+    }
 }
 
 void irq_dispatch(uint32_t irq)

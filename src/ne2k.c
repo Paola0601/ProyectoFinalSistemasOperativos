@@ -1,4 +1,5 @@
 #include "ne2k.h"
+#include "klog.h"
 #include "pci.h"
 
 /* RTL8029 de QEMU. DMA remoto por puerto, recepcion por sondeo. */
@@ -88,6 +89,7 @@ int ne2k_init(uint8_t mac[6])
     reg_write(REG_COMMAND, RUN_PAGE0);
     reg_write(REG_TX_CONFIG, 0);
     reg_write(REG_RX_CONFIG, 4); /* Unicast y ARP broadcast. */
+    klog_event("red", "NE2000 PCI activo");
     return 1;
 }
 

@@ -22,6 +22,7 @@
 #include "minios_doom.h"
 #include "usermode.h"
 #include "boot_options.h"
+#include "klog.h"
 
 #define MULTIBOOT2_BOOTLOADER_MAGIC 0x36D76289u
 
@@ -56,6 +57,7 @@ void kmain(uint32_t magic, uint32_t mbi)
         }
     }
 
+    klog_event("boot", "GRUB/Multiboot2 reconocido");
     gdt_init();
     idt_init();
     usermode_init();
@@ -85,6 +87,8 @@ void kmain(uint32_t magic, uint32_t mbi)
     // Sistema de archivos RAMFS de Paola
     ramfs_init();
     ramfs_disk_load();
+    klog_event("ramfs", ramfs_disk_available() ? "disco ATA de datos disponible" :
+               "modo temporal sin disco de datos");
     if (ramfs_commands_init() != SHELL_REGISTER_OK) {
         console_line("ERROR: no se pudieron registrar los comandos RAMFS.");
         for (;;) {
@@ -112,7 +116,11 @@ void kmain(uint32_t magic, uint32_t mbi)
         for (;;) { __asm__ volatile ("hlt"); }
     }
 
-    if (fb_init(mbi)) vga_clear();
+    klog_event("memoria", "paginacion activa");
+    if (fb_init(mbi)) {
+        vga_clear();
+        klog_event("video", "framebuffer activo");
+    } else klog_event("video", "VGA de texto activo");
     minios_doom_mount(mbi);
 
     // Temporizador e interrupciones de Jose

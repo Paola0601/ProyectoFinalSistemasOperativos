@@ -20,6 +20,7 @@
 #include "framebuffer.h"
 #include "mouse.h"
 #include "usb_fat.h"
+#include "klog.h"
 
 static const char* history_entry(size_t offset)
 {
@@ -116,7 +117,7 @@ static void cmd_meminfo(const char* arg)
 static const char* const window_commands[] = {
     "echo", "clear", "info", "history", "pwd", "cd", "cp", "ls", "mkdir", "touch", "write", "append", "cat", "mv", "rm",
     "fsinfo", "diskinfo", "syncfs", "descargar", "httpget", "netinfo", "resolve", "shutdown", "reboot",
-    "reloj", "config", "devices", "usbcat", "ps", "htop", "apps", "spawn", "ticks", "framesinfo", "paginginfo"
+    "reloj", "config", "devices", "dmesg", "usbcat", "ps", "htop", "apps", "spawn", "ticks", "framesinfo", "paginginfo"
 };
 static const char* const files_commands[] = {
     "pwd", "cd", "cp", "ls", "mkdir", "touch", "write", "append", "cat", "usbcat", "mv", "rm", "fsinfo", "diskinfo", "syncfs", "edit"
@@ -323,6 +324,7 @@ void shell_run(uint32_t mbi, int start_desktop)
         {"resolve", "busca la direccion IPv4 de un dominio", net_resolve_command},
         {"descargar", "guarda una nota del servidor TFTP de QEMU", local_download},
         {"usbcat", "lee texto de FAT12: usbcat PRUEBA.TXT", usb_cat_command},
+        {"dmesg", "muestra los eventos recientes del kernel", klog_command},
         {"devices", "enumera dispositivos y sus controladores", system_devices_command},
         {"history", "muestra los ultimos comandos (arriba/abajo recuperan)", cmd_history},
         {"desktop", "abre el escritorio grafico (Esc regresa)", desktop_command},
