@@ -55,10 +55,10 @@ bool prepare_context(TCB& task, uint32_t tid, const PCB& process, TaskEntry entr
     return true;
 }
 
-bool suspend(TaskState state)
+bool suspend(TaskState state, bool scheduled_only = true)
 {
     const uint32_t flags = irq_save();
-    if (running == nullptr || (state == TaskState::Blocked && !running->scheduled)) {
+    if (running == nullptr || (state == TaskState::Blocked && scheduled_only && !running->scheduled)) {
         irq_restore(flags);
         return false;
     }
@@ -126,6 +126,15 @@ bool yield()
 }
 
 bool block() { return suspend(TaskState::Blocked); }
+
+bool block_native() { return suspend(TaskState::Blocked, false); }
+
+bool wake_native(TCB& task)
+{
+    if (task.scheduled || task.state != TaskState::Blocked) return false;
+    task.state = TaskState::Ready;
+    return true;
+}
 
 TCB* current() { return running; }
 

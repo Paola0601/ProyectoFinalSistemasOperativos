@@ -102,6 +102,10 @@ static void reset_input(struct desktop_terminal* term)
 
 void terminal_key(struct desktop_terminal* term, int key)
 {
+    if (term->pinky_pid && !process_pinky_waiting(term->pinky_pid)) {
+        term->pinky_pid = 0;
+        reset_input(term);
+    }
     int page = term->page_rows > 1 ? (int)term->page_rows - 1 : 1;
     if (key == KEY_PAGE_UP) { terminal_scroll(term, page); return; }
     if (key == KEY_PAGE_DOWN) { terminal_scroll(term, -page); return; }
@@ -111,7 +115,7 @@ void terminal_key(struct desktop_terminal* term, int key)
     if (key == KEY_END && term->view_offset) { term->view_offset = 0; return; }
     if (key == KEY_UP || key == KEY_DOWN) {
         if (term->view_offset) { terminal_scroll(term, key == KEY_UP ? 1 : -1); return; }
-        if (term->edit.lost) return;
+        if (term->edit.lost || term->pinky_pid) return;
         const char* line = shell_history_recall(&term->history_offset, term->history_draft,
                                                term->input, term->edit.length, key == KEY_UP);
         if (line) {
@@ -128,6 +132,10 @@ void terminal_key(struct desktop_terminal* term, int key)
     }
     if (key == KEY_COPY) {
         term->view_offset = 0;
+        if (term->pinky_pid) {
+            process_pinky_cancel(term->pinky_pid);
+            term->pinky_pid = 0;
+        }
         term_message(term, "^C\n");
         reset_input(term);
         return;
@@ -140,7 +148,11 @@ void terminal_key(struct desktop_terminal* term, int key)
             term_message(term, term->input);
             term_put(term, '\n');
             console_capture(term_put, term_clear, term);
-            shell_window_execute(term->input);
+            if (term->pinky_pid) {
+                if (!process_pinky_input(term->pinky_pid, term->input)) term->pinky_pid = 0;
+            } else {
+                shell_window_execute(term->input, &term->pinky_pid);
+            }
             console_capture(0, 0, 0);
         }
         reset_input(term);
@@ -258,7 +270,7 @@ void terminal_draw(struct desktop_terminal* term, struct surface surface)
         surface_text(surface, TERM_PADDING, prompt_y, "Salida anterior | Fin: volver", 1, AQUA);
         return;
     }
-    surface_text(surface, TERM_PADDING, prompt_y, "> ", 1, AQUA);
+    surface_text(surface, TERM_PADDING, prompt_y, process_pinky_waiting(term->pinky_pid) ? "? " : "> ", 1, AQUA);
     text_edit_line(surface, TERM_PADDING + 2 * TERM_CELL_WIDTH, prompt_y,
                    columns - 3, 1, &term->edit, term->input, TEXT);
 }

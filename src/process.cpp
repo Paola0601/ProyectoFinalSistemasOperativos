@@ -5,6 +5,7 @@ extern "C" {
 #include "irq.h"
 #include "pit.h"
 #include "string.h"
+#include "ramfs.h"
 }
 namespace processes { namespace detail {
 Record records[PROCESS_SUMMARY_SLOTS];
@@ -114,6 +115,13 @@ void native_entry()
         if (record->native_closing || !tasks::yield()) break;
     }
 }
+void pinky_native(void*)
+{
+    Record* r = current();
+    execute(*r);
+    r->native_closing = true;
+}
+
 void background_count(void*)
 {
     Record* record = current();
@@ -249,6 +257,7 @@ uint32_t native_create(const char* name, void (*step)(void*), void* context, boo
     record->stop = record->finished_recorded = false;
     record->cpu_ticks = record->dispatches = record->last_progress = 0;
     record->head = record->count = 0;
+    record->input_started = record->input_wait = record->input_value = 0;
     return record->pcb.pid;
 }
 
@@ -274,6 +283,10 @@ void native_close(uint32_t pid)
     Record* record = find(pid);
     if (!record || !record->native_step || ended(*record)) return;
     record->native_closing = true;
+    if (record->threads[0].state == tasks::TaskState::Blocked) {
+        record->input_wait += pit_ticks() - record->input_started;
+        (void)tasks::wake_native(record->threads[0]);
+    }
     (void)native_turn(pid);
 }
 
@@ -301,14 +314,15 @@ void step_background()
 int terminate_background(uint32_t pid)
 {
     Record* r = find(pid);
-    if (!r || r->native_step != background_count) return NOT_FOUND;
+    if (!r || (r->native_step != background_count && r->native_step != pinky_native)) return NOT_FOUND;
     return terminate(pid);
 }
 
 void stop_background()
 {
     for (Record& r: records)
-        if (r.native_step == background_count && !ended(r)) (void)terminate(r.pcb.pid);
+        if ((r.native_step == background_count || r.native_step == pinky_native) && !ended(r))
+            (void)terminate(r.pcb.pid);
 }
 
 int inspect(uint32_t pid,Info& info)
@@ -334,9 +348,17 @@ int summary_at(size_t slot, process_summary* out)
     uint32_t flags = irq_save();
     Record& record = records[slot];
     refresh(record);
-    int background = record.native_step == background_count;
+    int background = record.native_step == background_count || record.native_step == pinky_native;
+    uint32_t now = pit_ticks();
+    uint32_t elapsed = (record.finished_recorded ? record.pcb.finished_tick : now) - record.pcb.created_tick;
+    uint32_t input_wait = record.native_step == pinky_native ? record.input_wait : 0;
+    if (record.native_step == pinky_native && record.pcb.state == tasks::ProcessState::Blocked)
+        input_wait += now - record.input_started;
+    uint32_t owned_frames = record.pcb.data_frame != 0;
+    for (unsigned i = 0; i < record.pcb.thread_count; ++i)
+        owned_frames += record.threads[i].stack_frame != 0;
     *out = {record.pcb.pid, record.cpu_ticks, record.dispatches,
-            record.pcb.parent_pid, static_cast<uint32_t>(record.pcb.thread_count), record.name,
+            record.pcb.parent_pid, static_cast<uint32_t>(record.pcb.thread_count), elapsed, input_wait, owned_frames * (FRAME_SIZE / 1024), record.name,
             record.native_step && !background && !record.native_app, background,
              record.native_step && record.native_app, state_name(record.pcb.state)};
     irq_restore(flags);
@@ -442,3 +464,67 @@ extern "C" void process_native_close(uint32_t pid)
 
 extern "C" void process_background_step(void) { processes::step_background(); }
 extern "C" void process_background_stop(void) { processes::stop_background(); }
+
+
+namespace processes { namespace detail {
+bool pinky_read(Record& r, char variable, uint32_t& value)
+{
+    if (r.native_step != pinky_native) {
+        print(r, "Usa run pinky para leer datos interactivos");
+        return false;
+    }
+    char message[] = "Ingresa a";
+    message[8] = variable;
+    print(r, message);
+    r.input_started = pit_ticks();
+    if (!tasks::block_native() || r.stop || r.native_closing) return false;
+    value = r.input_value;
+    return true;
+}
+} }
+
+extern "C" uint32_t process_pinky_create(const char* file)
+{
+    char source[257];
+    size_t size;
+    if (ramfs_read(file, source, 256, &size) != RAMFS_OK) {
+        console_line("ERROR: Pinky requiere un archivo de hasta 256 bytes");
+        return 0;
+    }
+    uint32_t pid = processes::native_create("pinky", processes::pinky_native, nullptr);
+    if (!pid) { console_line("ERROR: sin espacio para Pinky"); return 0; }
+    auto* r = processes::detail::find(pid);
+    r->program = processes::detail::Program::Pinky;
+    memcpy(r->script, source, size);
+    r->script[size] = 0;
+    processes::detail::print_value(*r, "Pinky PID ", pid);
+    return pid;
+}
+
+extern "C" int process_pinky_waiting(uint32_t pid)
+{
+    auto* r = processes::detail::find(pid);
+    return r && r->native_step == processes::pinky_native &&
+           r->threads[0].state == tasks::TaskState::Blocked;
+}
+
+extern "C" int process_pinky_input(uint32_t pid, const char* value)
+{
+    if (!process_pinky_waiting(pid)) return 0;
+    uint32_t parsed;
+    if (!processes::detail::parse_number(value, parsed, 999999u)) {
+        console_line("Escribe un entero de 0 a 999999.");
+        return 1;
+    }
+    auto* r = processes::detail::find(pid);
+    r->input_value = parsed;
+    r->input_wait += pit_ticks() - r->input_started;
+    if (!tasks::wake_native(r->threads[0])) return 0;
+    (void)processes::native_turn(pid);
+    return process_pinky_waiting(pid);
+}
+
+extern "C" void process_pinky_cancel(uint32_t pid)
+{
+    if (pid) (void)processes::terminate_background(pid);
+}

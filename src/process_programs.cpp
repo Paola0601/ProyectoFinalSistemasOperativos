@@ -126,6 +126,18 @@ static bool pinky_line(Record& r, const char* line, uint32_t* values, uint32_t& 
     if (!line || *line) return false;
     uint32_t a, b, yes, no;
     if (!n) return true;
+    if (n == 2 && !strcmp(word[0], "leer") &&
+        word[1][0] >= 'a' && word[1][0] <= 'z' && !word[1][1]) {
+        unsigned index = word[1][0] - 'a';
+        if (!pinky_read(r, word[1][0], values[index])) return false;
+        mask |= 1u << index;
+        return true;
+    }
+    if (n == 3 && !strcmp(word[0], "comparar") &&
+        pinky_value(word[1], values, mask, a) && pinky_value(word[2], values, mask, b)) {
+        print_value(r, a == b ? "Iguales " : "Mayor ", a > b ? a : b);
+        return true;
+    }
     if (n == 2 && !strcmp(word[0], "imprimir") && pinky_value(word[1], values, mask, a)) {
         print_value(r, "Pinky ", a);
         return true;
@@ -167,6 +179,7 @@ static void pinky(Record& r)
         if (length && line[length - 1] == '\r') --length;
         line[length] = 0;
         if (number > 16 || !pinky_line(r, line, values, mask)) {
+            if (r.stop || r.native_closing) return;
             r.pcb.exit_code = PROGRAM_ERROR;
             print_value(r, "Error Pinky en linea ", number);
             return;

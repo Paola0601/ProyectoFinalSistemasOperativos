@@ -19,6 +19,7 @@ struct Record {
     bool finished_recorded = false;
     uint32_t last_progress = 0;
     uint32_t next_turn = 0;
+    uint32_t input_started = 0, input_wait = 0, input_value = 0;
     uint32_t cpu_ticks = 0;
     uint32_t dispatches = 0;
     uint32_t amount = 1;
@@ -44,6 +45,7 @@ void print_value(Record& record, const char* label, uint32_t value);
 bool pause(Record& record, uint32_t ticks);
 bool parse_number(const char* text, uint32_t& value, uint32_t maximum);
 void execute(Record& record);
+bool pinky_read(Record& record, char variable, uint32_t& value);
 void entry();
 int prepare_program(Record& record, const char* program, const char* arguments);
 } }

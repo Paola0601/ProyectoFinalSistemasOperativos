@@ -75,6 +75,8 @@ bool yield();
 
 // Uso del planificador: suspende un hilo registrado hasta que lo despierten.
 bool block();
+bool block_native();
+bool wake_native(TCB& task);
 
 // Devuelve nullptr mientras el kernel está entre dos ejecuciones de hilos.
 TCB* current();

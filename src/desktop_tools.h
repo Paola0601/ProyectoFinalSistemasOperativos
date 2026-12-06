@@ -16,6 +16,7 @@ struct desktop_terminal {
     unsigned output_start, output_size, view_offset, scroll_limit, page_rows;
     unsigned output_cursor, output_anchor;
     struct text_edit edit;
+    uint32_t pinky_pid;
 };
 
 void terminal_key(struct desktop_terminal* term, int key);
@@ -30,6 +31,7 @@ struct desktop_browser {
     char path[RAMFS_NAME_MAX + 1], name[RAMFS_NAME_MAX + 1], source[RAMFS_NAME_MAX + 1];
     int selected, recent;
     struct text_edit edit;
+    uint32_t pinky_pid;
     enum browser_mode mode;
     struct desktop_usb usb;
     const char* status;

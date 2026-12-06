@@ -539,6 +539,7 @@ static int click(int x, int y)
             if (from_right <= 16) {
                 if (w->app.dirty) status = "Borrador descartado";
                 if (w->pid) process_native_close(w->pid);
+                if (w->app.kind == APP_TERM) process_pinky_cancel(w->app.terminal.pinky_pid);
                 if (w->app.kind == APP_WEB) web_close();
                 w->used = 0;
                 count--;

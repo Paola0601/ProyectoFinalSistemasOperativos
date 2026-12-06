@@ -114,7 +114,7 @@ void keyboard_on_irq(void)
         if (sc == 0x51) enqueue(KEY_PAGE_DOWN);
         if (sc == 0x4F) enqueue(KEY_END);
         if (sc == 0x47) enqueue(KEY_HOME);
-        if (desktop_keys) {
+        {
             switch (sc) {
             case 0x4B: enqueue(shift_pressed ? KEY_SELECT_LEFT : KEY_LEFT); break;
             case 0x4D: enqueue(shift_pressed ? KEY_SELECT_RIGHT : KEY_RIGHT); break;
@@ -136,6 +136,7 @@ void keyboard_on_irq(void)
         enqueue(KEY_SAVE);
         return;
     }
+    if (!desktop_keys && control_pressed && sc == 0x2e) { enqueue(KEY_COPY); return; }
     if (desktop_keys && control_pressed && !(sc & 0x80)) {
         switch (sc) {
         case 0x1e: enqueue(KEY_SELECT_ALL); return;

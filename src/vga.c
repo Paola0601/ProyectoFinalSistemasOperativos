@@ -12,6 +12,7 @@ static uint16_t console_cells[VGA_WIDTH * VGA_HEIGHT];
 static uint16_t history[HISTORY_LINES][VGA_WIDTH];
 static size_t history_next, history_count, view_offset;
 static size_t vga_row, vga_col;
+static int edit_back = -1;
 static uint8_t vga_color;
 
 static void vga_update_cursor(void);
@@ -86,9 +87,16 @@ static inline uint8_t vga_entry_color(enum vga_color fg, enum vga_color bg)
 // Registros CRTC del cursor: 0x3D4/0x3D5.
 static void vga_update_cursor(void)
 {
-    if (fb_ready()) return;
-    uint16_t pos = view_offset ? VGA_HEIGHT * VGA_WIDTH :
-        (uint16_t)(vga_row * VGA_WIDTH + vga_col);
+    size_t pos = vga_row * VGA_WIDTH + vga_col;
+    if (edit_back >= 0 && (size_t)edit_back <= pos) pos -= edit_back;
+    if (fb_ready()) {
+        if (view_offset || edit_back < 0) return;
+        int x = pos % VGA_WIDTH * 8, y = pos / VGA_WIDTH * 19 + 16;
+        surface_fill(fb_canvas(), x, y, 7, 2, 0x90e8ef);
+        fb_present(x, y, 7, 2);
+        return;
+    }
+    if (view_offset) pos = VGA_HEIGHT * VGA_WIDTH;
     outb(0x3D4, 0x0F);
     outb(0x3D5, (uint8_t)(pos & 0xFF));
     outb(0x3D4, 0x0E);
@@ -193,4 +201,15 @@ void vga_write_color(const char* str, enum vga_color fg, enum vga_color bg)
     vga_set_color(fg, bg);
     vga_write(str);
     vga_color = saved;
+}
+
+void vga_edit_caret(int back)
+{
+    size_t end = vga_row * VGA_WIDTH + vga_col;
+    if (fb_ready() && edit_back >= 0 && (size_t)edit_back <= end) {
+        size_t previous = end - edit_back;
+        redraw_cell(previous / VGA_WIDTH, previous % VGA_WIDTH);
+    }
+    edit_back = back;
+    vga_update_cursor();
 }

@@ -20,6 +20,7 @@
 #include "framebuffer.h"
 #include "mouse.h"
 #include "usb_fat.h"
+#include "text_edit.h"
 #include "klog.h"
 
 static const char* history_entry(size_t offset)
@@ -63,7 +64,7 @@ static void cmd_history(const char* args)
 }
 
 static char     line[SHELL_MAX_LINE];
-static size_t   line_len;
+static struct text_edit console_edit;
 static uint32_t boot_mbi;
 
 static void cmd_help(const char* arg);
@@ -172,7 +173,7 @@ static void show_help(const char* arg, int in_window)
             if (in_window && !available_in_window(entry->name)) continue;
             const char* help = entry->help;
             if (in_window && !strcmp(entry->name, "start")) help = "start snake|brick|flap abre un juego";
-            if (in_window && !strcmp(entry->name, "run")) help = "run counter N ejecuta en segundo plano";
+            if (in_window && !strcmp(entry->name, "run")) help = "run counter N | run pinky archivo.pky";
             console_write("  ");
             console_write(entry->name);
             console_write(" - ");
@@ -186,7 +187,9 @@ static void cmd_help(const char* arg)
     show_help(arg, 0);
 }
 
-static void shell_execute(char* cmdline, int in_window)
+static void run_pinky_console(const char* path);
+
+static void shell_execute(char* cmdline, uint32_t* pinky_pid)
 {
     char* cmd = cmdline;
     while ((*cmd == ' ' || *cmd == '\t')) {
@@ -208,6 +211,21 @@ static void shell_execute(char* cmdline, int in_window)
         }
     }
 
+    int in_window = pinky_pid != 0;
+    if (!strcmp(cmd, "run") && (!strcmp(arg, "pinky") || (strlen(arg) > 5 && !memcmp(arg, "pinky ", 6)))) {
+        const char* path = arg + 5;
+        while (*path == ' ' || *path == '\t') ++path;
+        if (!*path) { console_line("Uso: run pinky archivo.pky"); return; }
+        if (!in_window) run_pinky_console(path);
+        else {
+            *pinky_pid = process_pinky_create(path);
+            if (*pinky_pid) {
+                process_native_turn(*pinky_pid);
+                if (!process_pinky_waiting(*pinky_pid)) *pinky_pid = 0;
+            }
+        }
+        return;
+    }
     if (in_window && !strcmp(cmd, "run")) { process_background_run(arg); return; }
     if (in_window && !strcmp(cmd, "kill")) { process_background_kill(arg); return; }
     if (in_window && !strcmp(cmd, "help")) { show_help(arg, 1); return; }
@@ -228,10 +246,10 @@ static void shell_execute(char* cmdline, int in_window)
     console_line("Escribe 'help' para ver los comandos disponibles.");
 }
 
-void shell_window_execute(char* command)
+void shell_window_execute(char* command, uint32_t* pinky_pid)
 {
     remember(command);
-    shell_execute(command, 1);
+    shell_execute(command, pinky_pid);
 }
 
 static int console_key(void)
@@ -245,16 +263,27 @@ static int console_key(void)
     }
 }
 
-static int shell_read_line(void)
+/* Redibujar solo el sufijo editado para mantener el prompt y el scrollback. */
+static void redraw_edit(const char* previous)
 {
-    line_len = 0;
+    size_t common = 0;
+    while (previous[common] && previous[common] == line[common]) ++common;
+    for (size_t n = strlen(previous); n > common; --n) console_backspace();
+    console_write(line + common);
+}
+
+static int shell_read_line(int command)
+{
+    line[0] = 0;
+    text_edit_reset(&console_edit, 0);
     int overflow = 0;
     size_t offset = 0;
     char draft[SHELL_MAX_LINE];
 
     console_color(VGA_LIGHT_GREEN, VGA_BLACK);
-    console_write("miniOS> ");
+    console_write(command ? "miniOS> " : "numero> ");
     console_color(VGA_LIGHT_GREY, VGA_BLACK);
+    vga_edit_caret(0);
 
     for (;;) {
         int c = console_key();
@@ -262,50 +291,50 @@ static int shell_read_line(void)
         if (c == KEY_PAGE_DOWN) { vga_history_move(-20); continue; }
         if (c == KEY_SCROLL_UP) { vga_history_move(1); continue; }
         if (c == KEY_SCROLL_DOWN) { vga_history_move(-1); continue; }
-        if (c == KEY_HOME) { vga_history_top(); continue; }
-        if (c == KEY_END) { vga_history_live(); continue; }
+        if (c == KEY_HOME && !console_edit.length && command) { vga_history_top(); continue; }
+        if (c == KEY_END && vga_history_viewing()) { vga_history_live(); continue; }
         if ((c == KEY_UP || c == KEY_DOWN) && vga_history_viewing()) {
             vga_history_move(c == KEY_UP ? 1 : -1);
             continue;
         }
-        if (c >= 128 && c != KEY_UP && c != KEY_DOWN) continue;
         vga_history_live();
-
-        if (c == '\n') {
+        if (c == KEY_COPY || c == '\n') {
+            vga_edit_caret(-1);
+            if (c == KEY_COPY) { console_line("^C"); return -1; }
             console_putc('\n');
-            line[line_len] = '\0';
-            if (overflow) {
-                console_line("ERROR: orden demasiado larga (maximo 127 caracteres). No se ejecuto.");
-                return 0;
-            }
-            return 1;
+            if (!overflow) return 1;
+            console_line("ERROR: orden demasiado larga (maximo 127 caracteres). No se ejecuto.");
+            return 0;
         }
-        /* Tras perder un caracter, descartar hasta Enter: nunca ejecutar
-         * un prefijo truncado, ni siquiera tras pulsar retroceso. */
         if (overflow) continue;
-        if (c == KEY_UP || c == KEY_DOWN) {
-            const char* previous = shell_history_recall(&offset, draft, line, line_len, c == KEY_UP);
-            if (!previous) continue;
-            while (line_len) { console_backspace(); line_len--; }
-            line_len = strlen(previous);
-            memcpy(line, previous, line_len);
-            console_write(previous);
-            continue;
-        }
-        if (c < 0) continue;
-        if (c == '\b') {
-            if (line_len > 0) {
-                line_len--;
-                console_backspace();
-            }
-            continue;
-        }
-        if (line_len < SHELL_MAX_LINE - 1) {
-            line[line_len++] = c;
-            console_putc(c);
+        char previous[SHELL_MAX_LINE];
+        memcpy(previous, line, console_edit.length + 1);
+        if (command && (c == KEY_UP || c == KEY_DOWN)) {
+            const char* recalled = shell_history_recall(&offset, draft, line, console_edit.length, c == KEY_UP);
+            if (!recalled) continue;
+            size_t length = strlen(recalled);
+            memcpy(line, recalled, length + 1);
+            text_edit_reset(&console_edit, length);
         } else {
-            overflow = 1;
+            enum text_result changed = text_edit_key(&console_edit, line, SHELL_MAX_LINE - 1, c, 0);
+            if (changed == TEXT_LIMIT) { overflow = 1; continue; }
+            if (changed == TEXT_IGNORED) continue;
         }
+        vga_edit_caret(-1);
+        redraw_edit(previous);
+        vga_edit_caret(console_edit.length - console_edit.cursor);
+    }
+}
+
+static void run_pinky_console(const char* path)
+{
+    uint32_t pid = process_pinky_create(path);
+    if (!pid) return;
+    process_native_turn(pid);
+    while (process_pinky_waiting(pid)) {
+        int result = shell_read_line(0);
+        if (result < 0) { process_pinky_cancel(pid); break; }
+        if (result) (void)process_pinky_input(pid, line);
     }
 }
 
@@ -355,7 +384,7 @@ void shell_run(uint32_t mbi, int start_desktop)
     console_putc('\n');
 
     for (;;) {
-        if (shell_read_line()) {
+        if (shell_read_line(1) > 0) {
             remember(line);
             shell_execute(line, 0);
         }

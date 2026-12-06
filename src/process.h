@@ -36,7 +36,7 @@ const char* state_name(tasks::ProcessState state);
 extern "C" {
 #endif
 struct process_summary {
-    uint32_t pid, ticks, turns, ppid, threads;
+    uint32_t pid, ticks, turns, ppid, threads, elapsed, input_wait, ram_kib;
     const char* name;
     int game, background, application;
     const char* state;
@@ -48,6 +48,10 @@ int process_native_turn(uint32_t pid);
 void process_native_close(uint32_t pid);
 void process_background_run(const char* args);
 void process_background_kill(const char* args);
+uint32_t process_pinky_create(const char* file);
+int process_pinky_waiting(uint32_t pid);
+int process_pinky_input(uint32_t pid, const char* value);
+void process_pinky_cancel(uint32_t pid);
 void process_background_step(void);
 void process_background_stop(void);
 int process_commands_init(void);
