@@ -114,12 +114,12 @@ static void cmd_meminfo(const char* arg)
 }
 
 static const char* const window_commands[] = {
-    "echo", "clear", "info", "history", "ls", "mkdir", "touch", "write", "append", "cat", "mv", "rm",
+    "echo", "clear", "info", "history", "pwd", "cd", "cp", "ls", "mkdir", "touch", "write", "append", "cat", "mv", "rm",
     "fsinfo", "diskinfo", "syncfs", "descargar", "httpget", "netinfo", "resolve", "shutdown", "reboot",
     "reloj", "config", "devices", "usbcat", "ps", "htop", "apps", "spawn", "ticks", "framesinfo", "paginginfo"
 };
 static const char* const files_commands[] = {
-    "ls", "mkdir", "touch", "write", "append", "cat", "usbcat", "mv", "rm", "fsinfo", "diskinfo", "syncfs", "edit"
+    "pwd", "cd", "cp", "ls", "mkdir", "touch", "write", "append", "cat", "usbcat", "mv", "rm", "fsinfo", "diskinfo", "syncfs", "edit"
 };
 static const char* const process_commands[] = {
     "apps", "spawn", "start", "run", "kill", "wait", "ps", "top", "htop", "ipc", "script", "tasks",
