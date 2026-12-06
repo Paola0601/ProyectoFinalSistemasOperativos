@@ -14,6 +14,9 @@ KERNEL  := $(BUILD)/kernel.elf
 ISO     := $(BUILD)/miniOS.iso
 RAMFS_IMAGE ?= .minios-data.img
 RAMFS_LAYOUT ?= v1
+USB_IMAGE ?= $(BUILD)/usb-prueba.img
+QEMU_USB ?=
+QEMU_USB_DRIVE = -device piix3-usb-uhci,id=minios-usb -drive "if=none,file=$(USB_IMAGE),format=raw,readonly=on,id=usb-media" -device usb-storage,bus=minios-usb.0,drive=usb-media
 QEMU_NET ?= -netdev user,id=lab -device ne2k_pci,netdev=lab
 QEMU_CONSOLE := -fw_cfg name=opt/minios/console,string=1
 TFTP_DIR ?= laboratorio-tftp
@@ -185,7 +188,7 @@ ramfs-image:
 	$(PYTHON) tools/mk_ramfs_disk.py "$(RAMFS_IMAGE)" --layout "$(RAMFS_LAYOUT)"
 
 run: $(ISO) ramfs-image
-	$(QEMU) $(RAMFS_DRIVE) -accel tcg -cdrom $(ISO) -m 128M -machine pc,vmport=on -rtc base=localtime $(QEMU_NET) -display $(QEMU_DISPLAY)
+	$(QEMU) $(RAMFS_DRIVE) -accel tcg -cdrom $(ISO) -m 128M -machine pc,vmport=on -rtc base=localtime $(QEMU_NET) $(QEMU_USB) -display $(QEMU_DISPLAY)
 
 .PHONY: run-fullscreen run-tftp run-net
 run-net: run
@@ -282,3 +285,10 @@ test-web-internet: $(ISO)
 .PHONY: test-unificada
 test-unificada: $(ISO)
 	$(PYTHON) tests/qemu_unificada.py "$(QEMU)" "$(ISO)"
+
+.PHONY: run-usb
+$(BUILD)/usb-prueba.img: | $(BUILD)
+	$(PYTHON) tools/mk_usb_fat12.py "$@"
+
+run-usb: QEMU_USB = $(QEMU_USB_DRIVE)
+run-usb: $(USB_IMAGE) run

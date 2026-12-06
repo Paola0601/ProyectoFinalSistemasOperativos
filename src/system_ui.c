@@ -8,6 +8,7 @@
 #include "ramfs_disk.h"
 #include "session.h"
 #include "string.h"
+#include "usb_fat.h"
 
 #define LABEL 0xe7e8df
 #define ACCENT (system_theme()->accent)
@@ -117,39 +118,11 @@ void system_config_command(const char* args)
     console_line("Ajuste aplicado en RAM. Usa config guardar para conservarlo.");
 }
 
-enum usb_probe { USB_ABSENT, USB_EMPTY, USB_UNKNOWN, USB_CONNECTED };
-
-struct pci_devices {
-    uint32_t network, usb;
-    enum usb_probe usb_state;
-};
-
-static enum usb_probe uhci_ports(unsigned dev, unsigned fn, uint32_t interface)
-{
-    uint32_t bar = pci_read(dev, fn, 0x20);
-    if (interface || !(bar & 1) || (bar & ~3u) > 0xffe0u ||
-        !(bar & ~3u) || !(pci_read(dev, fn, 4) & 1)) return USB_UNKNOWN;
-    uint16_t io = bar & ~3u;
-    uint16_t port1 = inw(io + 0x10), port2 = inw(io + 0x12);
-    if (port1 == 0xffff || port2 == 0xffff) return USB_UNKNOWN;
-    return (port1 | port2) & 1 ? USB_CONNECTED : USB_EMPTY;
-}
-
-static struct pci_devices detected;
-
-static const char* usb_state(void)
-{
-    switch (detected.usb_state) {
-    case USB_EMPTY: return "UHCI sin dispositivo";
-    case USB_UNKNOWN: return "PCI sin sondeo USB";
-    case USB_CONNECTED: return "UHCI conectado";
-    default: return "sin controlador";
-    }
-}
+static uint32_t network;
 
 static void scan_pci(void)
 {
-    detected = (struct pci_devices){0};
+    network = 0;
     for (unsigned dev = 0; dev < 32; ++dev) {
         if ((pci_read(dev, 0, 0) & 0xffff) == 0xffff) continue;
         unsigned functions = (pci_read(dev, 0, 0xc) & 0x00800000u) ? 8 : 1;
@@ -157,14 +130,8 @@ static void scan_pci(void)
             uint32_t id = pci_read(dev, fn, 0);
             if ((id & 0xffff) == 0xffff) continue;
             uint32_t code = pci_read(dev, fn, 8) >> 8;
-            if (code >> 8 == 0x0200 && (!detected.network || id == 0x802910ecu))
-                detected.network = id;
-            if (code >> 8 != 0x0c03) continue;
-            enum usb_probe state = uhci_ports(dev, fn, code & 0xff);
-            if (state > detected.usb_state) {
-                detected.usb_state = state;
-                detected.usb = id;
-            }
+            if (code >> 8 == 0x0200 && (!network || id == 0x802910ecu))
+                network = id;
         }
     }
 }
@@ -196,9 +163,11 @@ void system_devices_command(const char* args)
     console_write("Raton: "); console_line(mouse_state());
     console_line(fb_ready() ? "Pantalla: framebuffer activo" : "Pantalla: VGA texto activo");
     console_line(ramfs_disk_available() ? "Disco: ATA activo (ver diskinfo)" : "Disco: no disponible");
-    pci_console("Red: ", detected.network, ne2k_active() ? "NE2000 activo" : detected_state(detected.network));
-    pci_console("USB: ", detected.usb, usb_state());
-    console_line("Almacenamiento USB: sin driver");
+    pci_console("Red: ", network, ne2k_active() ? "NE2000 activo" : detected_state(network));
+    uint32_t usb_id;
+    const char* state = usb_volume_status(&usb_id);
+    pci_console("USB: ", usb_id, state);
+    console_line(usb_volume_detail());
 }
 
 static void button(struct surface target, int x, int y, int w, const char* label)
@@ -221,8 +190,8 @@ void settings_draw(const struct settings_panel* panel, struct surface target)
         device(target, 21, "Raton", mouse_state());
         device(target, 36, "Pantalla", "FB activo");
         device(target, 51, "Disco", ramfs_disk_available() ? "ATA activo" : "no disponible");
-        device(target, 66, "Red", ne2k_active() ? "NE2000 activo" : detected_state(detected.network));
-        device(target, 81, "USB", usb_state());
+        device(target, 66, "Red", ne2k_active() ? "NE2000 activo" : detected_state(network));
+        device(target, 81, "USB", usb_volume_status(0));
         button(target, 5, 100, 68, "Volver");
     } else if (panel->view == SETTINGS_THEMES) {
         surface_text(target, 5, 7, "Tema del escritorio", 1, ACCENT);

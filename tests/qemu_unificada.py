@@ -103,7 +103,7 @@ def usb(vm):
     command(vm, "devices", b"USB: UHCI sin dispositivo")
     vm.qmp("device_add", driver="usb-mouse", bus="prueba-usb.0", id="mouse-prueba")
     command(vm, "devices", b"USB: UHCI conectado")
-    assert b"Almacenamiento USB: sin driver" in vm.serial.read_bytes()
+    assert b"Almacenamiento USB: abre Archivos > USB" in vm.serial.read_bytes()
 
 
 def main(qemu, iso):
