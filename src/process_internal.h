@@ -4,7 +4,7 @@
 #include "scheduler.h"
 #include "semaphore.h"
 namespace processes { namespace detail {
-enum class Program { Echo, Counter, Clock, Cpu, Threads, Sender, Receiver, Script };
+enum class Program { Echo, Counter, Clock, Cpu, Threads, Sender, Receiver, Script, Pinky };
 enum class Wait { None, Timer, Message };
 struct Record {
     tasks::PCB pcb{};

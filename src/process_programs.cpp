@@ -42,6 +42,7 @@ int prepare_program(Record& r,const char* name,const char* args)
     else if(strcmp(name,"sender")==0) program=Program::Sender;
     else if(strcmp(name,"receiver")==0) program=Program::Receiver;
     else if(strcmp(name,"script")==0) program=Program::Script;
+    else if(strcmp(name,"pinky")==0) program=Program::Pinky;
     else return NOT_FOUND;
     uint32_t amount=1;
     if(program==Program::Counter || program==Program::Cpu || program==Program::Threads ||
@@ -55,7 +56,7 @@ int prepare_program(Record& r,const char* name,const char* args)
         if(strlen(message)>=message_size) return TOO_LONG;
     }
     char source[257]{};
-    if(program==Program::Script) {
+    if(program==Program::Script || program==Program::Pinky) {
         size_t size=0;
         int result=ramfs_read(args,source,256,&size);
         if(result!=RAMFS_OK) return result==RAMFS_NOT_FOUND ? NOT_FOUND : INVALID;
@@ -106,10 +107,78 @@ static void script(Record& r)
         } else {r.pcb.exit_code=PROGRAM_ERROR;return;}
     }
 }
+static bool pinky_value(const char* token, const uint32_t* values, uint32_t mask, uint32_t& value)
+{
+    if (token[0] >= 'a' && token[0] <= 'z' && !token[1]) {
+        unsigned index = token[0] - 'a';
+        if (!(mask & (1u << index))) return false;
+        value = values[index];
+        return true;
+    }
+    return parse_number(token, value, 999999u);
+}
+
+static bool pinky_line(Record& r, const char* line, uint32_t* values, uint32_t& mask)
+{
+    char word[9][16] = {};
+    unsigned n = 0;
+    while (n < 9 && (line = split(line, word[n], sizeof(word[n]))) && *word[n]) ++n;
+    if (!line || *line) return false;
+    uint32_t a, b, yes, no;
+    if (!n) return true;
+    if (n == 2 && !strcmp(word[0], "imprimir") && pinky_value(word[1], values, mask, a)) {
+        print_value(r, "Pinky ", a);
+        return true;
+    }
+    if (n == 9 && !strcmp(word[0], "si") && !strcmp(word[4], "imprimir") &&
+        !strcmp(word[6], "sino") && !strcmp(word[7], "imprimir") &&
+        pinky_value(word[1], values, mask, a) && pinky_value(word[3], values, mask, b) &&
+        pinky_value(word[5], values, mask, yes) && pinky_value(word[8], values, mask, no)) {
+        bool match;
+        if (!strcmp(word[2], ">")) match = a > b;
+        else if (!strcmp(word[2], "<")) match = a < b;
+        else if (!strcmp(word[2], "==")) match = a == b;
+        else return false;
+        print_value(r, "Pinky ", match ? yes : no);
+        return true;
+    }
+    if ((n != 3 && n != 5) || word[0][0] < 'a' || word[0][0] > 'z' || word[0][1] ||
+        strcmp(word[1], "=") || !pinky_value(word[2], values, mask, a)) return false;
+    if (n == 5) {
+        if (strcmp(word[3], "+") || !pinky_value(word[4], values, mask, b) || a + b > 999999u)
+            return false;
+        a += b;
+    }
+    unsigned index = word[0][0] - 'a';
+    values[index] = a;
+    mask |= 1u << index;
+    return true;
+}
+
+static void pinky(Record& r)
+{
+    uint32_t values[26] = {}, mask = 0;
+    const char* cursor = r.script;
+    for (unsigned number = 1; *cursor && !r.stop; ++number) {
+        char line[257];
+        unsigned length = 0;
+        while (*cursor && *cursor != '\n' && *cursor != ';') line[length++] = *cursor++;
+        if (*cursor) ++cursor;
+        if (length && line[length - 1] == '\r') --length;
+        line[length] = 0;
+        if (number > 16 || !pinky_line(r, line, values, mask)) {
+            r.pcb.exit_code = PROGRAM_ERROR;
+            print_value(r, "Error Pinky en linea ", number);
+            return;
+        }
+    }
+}
+
 void execute(Record& r)
 {
     if(r.program==Program::Echo) {print(r,r.arguments);return;}
     if(r.program==Program::Script) {script(r);return;}
+    if(r.program==Program::Pinky) {pinky(r);return;}
     if(r.program==Program::Sender) {
         char pid[16];const char* text=split(r.arguments,pid,sizeof(pid));
         int result=text ? send(r.amount,text) : INVALID;
