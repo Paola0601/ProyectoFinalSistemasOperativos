@@ -12,6 +12,7 @@ struct Record {
     void (*native_step)(void*) = nullptr;
     void* native_context = nullptr;
     bool native_closing = false;
+    bool native_app = false;
     bool used = false;
     bool admitted = false;
     bool stop = false;
@@ -32,7 +33,7 @@ struct Record {
     Wait waiting[2]{};
     synchronization::Semaphore gate{1};
 };
-extern Record records[capacity];
+extern Record records[PROCESS_SUMMARY_SLOTS];
 extern bool running;
 extern bool group_open;
 Record* find(uint32_t pid);

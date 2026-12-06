@@ -33,7 +33,10 @@ void app_init(struct desktop_app *app, enum app_kind kind, const char *title)
     app->title = title;
     if (kind == APP_EDITOR) {
         app->editor.name = title;
-        int read = ramfs_read(title, app->editor.text, sizeof(app->editor.text), &app->editor.size);
+        size_t size = 0;
+        int read = ramfs_read(title, app->editor.text, RAMFS_DATA_MAX, &size);
+        text_edit_reset(&app->editor.edit, size);
+        app->editor.text[size] = 0;
         app->editor.status = read == RAMFS_OK ? "Ctrl+S guarda | RAMFS" : "Archivo nuevo | Ctrl+S";
     } else if (kind == APP_BRICK) {
         app->brick = (typeof(app->brick)){.x=80,.y=78,.dx=2,.dy=-2,.paddle=70,.bricks=0x1fffffu};
@@ -56,11 +59,11 @@ void app_init(struct desktop_app *app, enum app_kind kind, const char *title)
 int app_store_editor(struct desktop_app* app)
 {
     typeof(app->editor)* ed = &app->editor;
-    int result = ramfs_write(ed->name, ed->text, ed->size);
+    int result = ramfs_write(ed->name, ed->text, ed->edit.length);
     if (result == RAMFS_NOT_FOUND) {
         result = ramfs_create(ed->name);
         if (result == RAMFS_OK) {
-            result = ramfs_write(ed->name, ed->text, ed->size);
+            result = ramfs_write(ed->name, ed->text, ed->edit.length);
             if (result != RAMFS_OK) ramfs_remove(ed->name);
         }
     }
@@ -77,16 +80,13 @@ static void editor_key(struct desktop_app *app, int key)
             ed->status = ramfs_disk_sync() ? "Guardado en disco" : "Solo RAM: ver diskinfo";
         return;
     }
-    if (key == '\b' && ed->size) ed->size--;
-    else if (key == '\n' || (key >= 32 && key <= 126)) {
-        if (ed->size >= ramfs_data_limit()) {
-            ed->status = "Limite del archivo";
-            return;
-        }
-        ed->text[ed->size++] = (char)key;
-    } else return;
-    app->dirty = 1;
-    ed->status = "* Ctrl+S guarda | RAMFS";
+    enum text_result result = text_edit_key(&ed->edit, ed->text, ramfs_data_limit(), key, 1);
+    if (result == TEXT_LIMIT) {
+        ed->status = "Limite del archivo";
+    } else if (result == TEXT_CHANGED) {
+        app->dirty = 1;
+        ed->status = "* Ctrl+S guarda | RAMFS";
+    }
 }
 
 void app_key(struct desktop_app *app, int key)
@@ -188,26 +188,30 @@ void app_tick(struct desktop_app *app, uint32_t frame)
 static void draw_editor(struct desktop_app *app, struct surface s)
 {
     typeof(app->editor) *ed = &app->editor;
-    /* Vista del extremo editable del archivo. Conserva saltos y envuelve texto. */
-    enum { COLS = 29, ROWS = 11 };
-    unsigned rows = 0, col = 0;
-    for (size_t i = 0; i < ed->size; i++) {
-        if (ed->text[i] == '\n' || ++col == COLS) { rows++; col = 0; }
+    unsigned columns = (s.width - 12) / 6;
+    unsigned rows = (s.height - 25) / 10;
+    unsigned caret_row = 0, caret_col = 0;
+    for (unsigned i = 0; i < ed->edit.cursor; ++i) {
+        if (ed->text[i] == '\n' || ++caret_col == columns) {
+            ++caret_row;
+            caret_col = 0;
+        }
     }
-    unsigned skip = rows >= ROWS ? rows - ROWS + 1 : 0;
-    unsigned row = 0;
-    col = 0;
-    for (size_t i = 0; i < ed->size; i++) {
+    unsigned skip = caret_row >= rows ? caret_row - rows + 1 : 0;
+    unsigned row = 0, col = 0;
+    for (unsigned i = 0; i < ed->edit.length && row < skip + rows; ++i) {
         char c = ed->text[i];
         if (row >= skip && c != '\n') {
+            int x = 6 + col * 6, y = 8 + (row - skip) * 10;
             char letter[] = {c, 0};
-            surface_text(s, 6 + col * 6, 8 + (row - skip) * 10, letter, 1, WHITE);
+            if (text_edit_selected(&ed->edit, i)) surface_fill(s, x, y - 1, 6, 9, 0x42627c);
+            surface_text(s, x, y, letter, 1, WHITE);
         }
-        if (c == '\n' || ++col == COLS) { row++; col = 0; }
+        if (c == '\n' || ++col == columns) { ++row; col = 0; }
     }
-    surface_fill(s, 6 + col * 6, 16 + (row - skip) * 10, 5, 1, 0x83dfc5);
-    surface_fill(s, 0, APP_HEIGHT - 15, APP_WIDTH, 15, 0x1e252b);
-    surface_text(s, 5, APP_HEIGHT - 11, ed->status, 1, WHITE);
+    surface_fill(s, 6 + caret_col * 6, 16 + (caret_row - skip) * 10, 5, 1, 0x83dfc5);
+    surface_fill(s, 0, s.height - 15, s.width, 15, 0x1e252b);
+    surface_text(s, 5, s.height - 11, ed->status, 1, WHITE);
 }
 
 void app_draw(struct desktop_app *app, struct surface s)

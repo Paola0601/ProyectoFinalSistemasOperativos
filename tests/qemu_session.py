@@ -47,7 +47,7 @@ def check_restart(vm):
     command(vm, "config", b"Fondo: alto contraste")
     command(vm, "reloj", b"RTC: 01:05:")
     assert b" PM\n" in vm.serial.read_bytes()
-    command(vm, "devices", b"USB: sin controlador PCI")
+    command(vm, "devices", b"USB: PCI sin sondeo USB PCI")
     assert b"Red: sin controlador PCI" in vm.serial.read_bytes()
     vm.type("reboot save\n")
     vm.wait_serial(b"[power] reinicio solicitado")

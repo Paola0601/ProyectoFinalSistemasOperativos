@@ -102,7 +102,8 @@ void htop(const char* args)
         process_summary p;
         if (!process_summary_at(slot, &p)) continue;
         number(p.pid); console_putc(' '); console_write(p.name);
-        console_write(p.game ? " juego-kernel " : p.background ? " fondo-kernel " : " hilo-kernel ");
+        console_write(p.game ? " juego-kernel " : p.background ? " fondo-kernel " :
+                      p.application ? " app-kernel " : " hilo-kernel ");
         console_write(p.state); console_putc(' '); number(p.ticks);
         console_putc(' '); number(p.turns); console_putc('\n');
     }

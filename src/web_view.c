@@ -5,6 +5,7 @@
 #include "ramfs.h"
 #include "serial.h"
 #include "string.h"
+#include "text_edit.h"
 #include "web_document.h"
 
 enum { HISTORY_SIZE = 8, VIEW_TOP = 73, VIEW_FOOT = 21, ROW = 11, CELL = 6, LEFT = 10,
@@ -19,16 +20,16 @@ enum edit_field { EDIT_NONE, EDIT_URL, EDIT_SAVE };
 static struct {
     struct web_document doc;
     uint8_t body[WEB_BODY_SIZE];
-    char address[WEB_URL_SIZE], current[WEB_URL_SIZE], request[WEB_URL_SIZE];
+    char current[WEB_URL_SIZE], request[WEB_URL_SIZE];
     char history[HISTORY_SIZE][WEB_URL_SIZE];
     char message[96], edit[WEB_URL_SIZE];
     uint16_t lines[WEB_BODY_SIZE + 1];
-    size_t length, caret;
+    struct text_edit input;
     unsigned total, top, page, columns, used, index, link;
     enum edit_field field;
     enum http_phase progress;
-    unsigned overflow;
-    int replace, loading, destination;
+    unsigned history_choice;
+    int history_open, loading, destination;
 } web;
 
 static void change_message(const char* text)
@@ -49,7 +50,9 @@ static void notify(const char* text)
 
 void web_init(void)
 {
-    memset(&web, 0, sizeof(web));
+    static int initialized;
+    if (initialized) return;
+    initialized = 1;
     change_message("Escribe una direccion HTTP. Ctrl+L edita la barra.");
 }
 
@@ -61,6 +64,7 @@ void web_close(void)
         change_message("Carga cancelada");
     }
     web.field = EDIT_NONE;
+    web.history_open = 0;
 }
 
 static void open_request(const char* target, const char* base, int position)
@@ -72,7 +76,6 @@ static void open_request(const char* target, const char* base, int position)
     web.field = EDIT_NONE;
     if (web.loading) web_close();
     if (error) { notify(error); return; }
-    memcpy(web.address, url, strlen(url) + 1);
     if (parsed.https) { notify("HTTPS requiere TLS y validar el certificado"); return; }
     error = net_http_start(parsed.host, parsed.port, parsed.path, web.body, sizeof(web.body));
     if (error) { notify(error); return; }
@@ -86,12 +89,12 @@ static void open_request(const char* target, const char* base, int position)
 static void edit_begin(enum edit_field field)
 {
     web.field = field;
-    web.length = field == EDIT_URL ? strlen(web.address) : 0;
-    memcpy(web.edit, web.address, web.length);
-    web.edit[web.length] = 0;
-    web.caret = web.length;
-    web.replace = field == EDIT_URL;
-    web.overflow = 0;
+    web.history_open = 0;
+    unsigned length = field == EDIT_URL ? strlen(web.current) : 0;
+    memcpy(web.edit, web.current, length);
+    web.edit[length] = 0;
+    text_edit_reset(&web.input, length);
+    if (field == EDIT_URL) text_edit_select_all(&web.input);
     change_message(field == EDIT_URL ? "Enter abre la direccion. Esc cancela." :
                    "Elige un nombre .txt para guardar el texto. Esc cancela.");
 }
@@ -153,42 +156,22 @@ static void go_history(int delta)
 static void edit_key(int key)
 {
     if (key == '\n') {
-        if (web.overflow) { change_message("Entrada demasiado larga. Borra o cancela."); return; }
+        if (web.input.lost) { change_message("Entrada demasiado larga. Borra o cancela."); return; }
         if (web.field == EDIT_URL) open_request(web.edit, 0, -1);
         else save();
         return;
     }
-    if (key == KEY_LEFT && web.caret) { --web.caret; web.replace = 0; return; }
-    if (key == KEY_RIGHT && web.caret < web.length) { ++web.caret; web.replace = 0; return; }
-    if (key == KEY_HOME || key == KEY_END) {
-        web.caret = key == KEY_HOME ? 0 : web.length;
-        web.replace = 0;
-        return;
-    }
-    if (key != '\b' && (key < 32 || key > 126)) return;
-    if (web.replace) { web.length = web.caret = 0; web.edit[0] = 0; web.replace = 0; }
-    /* Desplazar también el terminador para permitir edición en medio. */
-    if (key == '\b') {
-        if (web.overflow) {
-            if (!--web.overflow) change_message("Enter confirma. Esc cancela.");
-            return;
-        }
-        if (!web.caret) return;
-        --web.caret;
-        --web.length;
-        for (size_t i = web.caret; i <= web.length; ++i) web.edit[i] = web.edit[i + 1];
-        return;
-    }
-    size_t max = web.field == EDIT_SAVE ? RAMFS_NAME_MAX : WEB_URL_SIZE - 1;
-    if (web.length == max) {
-        if (web.overflow != (unsigned)-1) ++web.overflow;
-        change_message(web.field == EDIT_SAVE ? "Nombre demasiado largo" : "Direccion demasiado larga");
-        return;
-    }
-    if (web.overflow) return;
-    for (size_t i = web.length + 1; i > web.caret; --i) web.edit[i] = web.edit[i - 1];
-    web.edit[web.caret++] = key;
-    ++web.length;
+    unsigned limit = web.field == EDIT_SAVE ? RAMFS_NAME_MAX : WEB_URL_SIZE - 1;
+    enum text_result edit = text_edit_key(&web.input, web.edit, limit, key, 0);
+    if (edit == TEXT_LIMIT) change_message("Entrada demasiado larga");
+    else if (edit == TEXT_MULTILINE) change_message("Pega una direccion o un nombre de una sola linea");
+    else if (edit == TEXT_CHANGED) change_message("Enter confirma. Esc cancela.");
+}
+
+static void open_history(unsigned position)
+{
+    web.history_open = 0;
+    open_request(web.history[position], 0, position);
 }
 
 static void select_next_link(void)
@@ -211,6 +194,12 @@ void web_key(int key)
 {
     if (key == KEY_ADDRESS) { edit_begin(EDIT_URL); return; }
     if (key == KEY_SAVE) { save_begin(); return; }
+    if (web.history_open) {
+        if (key == KEY_UP && web.history_choice) --web.history_choice;
+        else if (key == KEY_DOWN && web.history_choice + 1 < web.used) ++web.history_choice;
+        else if (key == '\n') open_history(web.history_choice);
+        return;
+    }
     if (key == '\t') { web.field = EDIT_NONE; select_next_link(); return; }
     if (key == KEY_PAGE_UP || key == KEY_PAGE_DOWN) {
         int step = web.page > 1 ? (int)web.page - 1 : 1;
@@ -231,6 +220,7 @@ void web_key(int key)
 
 int web_escape(void)
 {
+    if (web.history_open) { web.history_open = 0; return 1; }
     if (web.field != EDIT_NONE) {
         web.field = EDIT_NONE;
         change_message("Edicion cancelada");
@@ -327,7 +317,8 @@ static void label(struct surface s, int x, int y, const char* text, uint32_t col
 
 struct action { int left, width; const char* text; };
 static const struct action actions[] = {
-    {7, 51, "Atras"}, {63, 66, "Adelante"}, {134, 68, "Recargar"}, {207, 62, "Guardar"}
+    {7, 51, "Atras"}, {63, 66, "Adelante"}, {134, 68, "Recargar"}, {207, 62, "Guardar"},
+    {274, 68, "Historial"}
 };
 
 static int enabled(unsigned button)
@@ -348,16 +339,11 @@ static void toolbar(struct surface s)
     }
     surface_fill(s, 7, 28, s.width - 14, 19, web.field ? 0x27485d : 0x0c1b24);
     label(s, LEFT, 34, web.field == EDIT_SAVE ? "Guardar" : "URL", LINK);
-    const char* show = web.field != EDIT_NONE ? web.edit : *web.address ? web.address : "http://";
-    unsigned length = strlen(show), space = (s.width - 77) / CELL;
-    unsigned offset = 0;
-    if (web.field && web.caret >= space) offset = web.caret - space + 1;
-    char shown[WEB_URL_SIZE];
-    unsigned count = length - offset < space ? length - offset : space;
-    memcpy(shown, show + offset, count);
-    shown[count] = 0;
-    label(s, 63, 34, shown, TEXT);
-    if (web.field) surface_fill(s, 63 + ((int)web.caret - (int)offset) * CELL, 43, 5, 1, LINK);
+    if (web.field) text_edit_line(s, 63, 34, (s.width - 77) / CELL, 1, &web.input, web.edit, TEXT);
+    else {
+        const char* address = web.loading ? web.request : *web.current ? web.current : "http://";
+        label(s, 63, 34, address, TEXT);
+    }
     if (*web.doc.title) label(s, LEFT, 55, web.doc.title, GOLD);
 }
 
@@ -374,6 +360,16 @@ void web_draw(struct surface s)
 {
     surface_fill(s, 0, 0, s.width, s.height, 0x0e1b23);
     toolbar(s);
+    if (web.history_open) {
+        label(s, LEFT, VIEW_TOP, "Historial de esta sesion", GOLD);
+        for (unsigned i = 0; i < web.used; ++i) {
+            int y = VIEW_TOP + (i + 1) * ROW;
+            if (i == web.history_choice) surface_fill(s, 6, y - 1, s.width - 12, ROW, 0x295574);
+            label(s, LEFT, y, web.history[i], TEXT);
+        }
+        label(s, LEFT, s.height - 13, "Clic o Enter abre una direccion. Esc vuelve.", MUTED);
+        return;
+    }
     measure((s.width - LEFT - BAR - 6) / CELL);
     web.page = (s.height - VIEW_TOP - VIEW_FOOT) / ROW;
     if (web.top > max_top()) web.top = max_top();
@@ -398,13 +394,27 @@ int web_click(int width, int x, int y)
         for (unsigned i = 0; i < sizeof(actions) / sizeof(*actions); ++i) {
             const struct action* a = &actions[i];
             if (x < a->left || x >= a->left + a->width || !enabled(i)) continue;
-            if (i == 3) save_begin();
-            else go_history(i == 0 ? -1 : i == 1 ? 1 : 0);
+            if (i == 4) {
+                web.field = EDIT_NONE;
+                web.history_open = !web.history_open;
+                web.history_choice = web.index;
+            } else if (i == 3) save_begin();
+            else {
+                web.history_open = 0;
+                go_history(i == 0 ? -1 : i == 1 ? 1 : 0);
+            }
             break;
         }
         return 0;
     }
     if (y >= 28 && y <= 47) { edit_begin(EDIT_URL); return 0; }
+    if (web.history_open) {
+        if (y >= VIEW_TOP + ROW) {
+            unsigned row = (y - VIEW_TOP) / ROW - 1;
+            if (row < web.used) open_history(row);
+        }
+        return 0;
+    }
     if (y < VIEW_TOP || (unsigned)(y - VIEW_TOP) >= web.page * ROW) return 0;
     if (x >= width - BAR && max_top()) { web_drag_scroll(y); return 1; }
     web.field = EDIT_NONE;

@@ -7,7 +7,7 @@ extern "C" {
 #include "string.h"
 }
 namespace processes { namespace detail {
-Record records[capacity];
+Record records[PROCESS_SUMMARY_SLOTS];
 bool running = false;
 bool group_open = false;
 
@@ -92,14 +92,16 @@ using namespace detail;
 namespace {
 uint32_t next_pid=100;
 
-Record* free_slot()
+Record* free_slot(bool application = false)
 {
-    for (Record& record : records) if (!record.used) return &record;
-    for (Record& record : records)
-        if ((record.pcb.state == tasks::ProcessState::Exited ||
-             record.pcb.state == tasks::ProcessState::Killed) &&
-            (!group_open || record.native_step) &&
-            !record.threads[0].scheduled && !record.threads[1].scheduled) return &record;
+    Record* first = records + (application ? capacity : 0);
+    Record* last = records + (application ? PROCESS_SUMMARY_SLOTS : capacity);
+    for (Record* record = first; record != last; ++record) if (!record->used) return record;
+    for (Record* record = first; record != last; ++record)
+        if ((record->pcb.state == tasks::ProcessState::Exited ||
+             record->pcb.state == tasks::ProcessState::Killed) &&
+            (!group_open || record->native_step) &&
+            !record->threads[0].scheduled && !record->threads[1].scheduled) return record;
     return nullptr;
 }
 
@@ -223,11 +225,11 @@ int create(const char* program,const char* arguments,uint32_t& pid)
     pid=slot->pcb.pid;
     return OK;
 }
-uint32_t native_create(const char* name, void (*step)(void*), void* context)
+uint32_t native_create(const char* name, void (*step)(void*), void* context, bool application = false)
 {
     if (!name || !step || strlen(name) >= sizeof(Record::name) ||
         running || tasks::current() || next_pid > 0x3ffffffeu) return 0;
-    Record* record = free_slot();
+    Record* record = free_slot(application);
     if (!record) return 0;
     /* initialize_dynamic no publica el proceso hasta que la pila existe. */
     if (!tasks::initialize_dynamic(record->threads[0], next_pid * 4, record->pcb, native_entry))
@@ -242,6 +244,7 @@ uint32_t native_create(const char* name, void (*step)(void*), void* context)
     record->native_step = step;
     record->native_context = context;
     record->native_closing = false;
+    record->native_app = application;
     record->used = record->admitted = true;
     record->stop = record->finished_recorded = false;
     record->cpu_ticks = record->dispatches = record->last_progress = 0;
@@ -327,13 +330,14 @@ uint32_t current_pid()
 }
 int summary_at(size_t slot, process_summary* out)
 {
-    if (!out || slot >= capacity || !records[slot].used) return 0;
+    if (!out || slot >= PROCESS_SUMMARY_SLOTS || !records[slot].used) return 0;
     uint32_t flags = irq_save();
     Record& record = records[slot];
     refresh(record);
     int background = record.native_step == background_count;
     *out = {record.pcb.pid, record.cpu_ticks, record.dispatches, record.name,
-            record.native_step && !background, background, state_name(record.pcb.state)};
+            record.native_step && !background && !record.native_app, background,
+             record.native_step && record.native_app, state_name(record.pcb.state)};
     irq_restore(flags);
     return 1;
 }
@@ -422,9 +426,9 @@ extern "C" int process_summary_at(size_t slot, struct process_summary* out)
 }
 
 
-extern "C" uint32_t process_native_create(const char* name, void (*step)(void*), void* context)
+extern "C" uint32_t process_native_create(const char* name, void (*step)(void*), void* context, int application)
 {
-    return processes::native_create(name, step, context);
+    return processes::native_create(name, step, context, application);
 }
 extern "C" int process_native_turn(uint32_t pid)
 {

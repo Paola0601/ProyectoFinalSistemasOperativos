@@ -17,10 +17,11 @@ struct desktop_app {
         struct { int player_y, speed, obstacle_x, gap_y; unsigned hops; } flap;
         struct desktop_terminal terminal;
         struct settings_panel settings;
+        int monitor_offset;
         struct {
             const char *name;
-            char text[RAMFS_DATA_MAX];
-            size_t size;
+            char text[RAMFS_DATA_MAX + 1];
+            struct text_edit edit;
             const char *status;
         } editor;
         struct {

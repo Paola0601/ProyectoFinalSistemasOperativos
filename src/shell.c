@@ -64,33 +64,7 @@ static char     line[SHELL_MAX_LINE];
 static size_t   line_len;
 static uint32_t boot_mbi;
 
-static void cmd_help(const char* arg)
-{
-    if (!strcmp(arg, "procesos")) {
-        console_line("spawn counter 5: prepara un proceso y asigna su PID.");
-        console_line("ps: muestra los PID. start: ejecuta los preparados.");
-        console_line("top: ejecuta y muestra el monitor. wait PID: muestra la salida.");
-        console_line("start snake / brick / flap: abre una ventana de juego.");
-        return;
-    }
-    if (!strcmp(arg, "archivos")) {
-        console_line("ls: lista archivos y carpetas. mkdir ruta: crea una carpeta.");
-        console_line("touch ruta: crea un archivo. write ruta texto: lo reemplaza.");
-        console_line("cat ruta: muestra su texto. syncfs: guarda en disco.");
-        console_line("Ejemplo: mkdir notas; luego touch notas/clase.txt");
-        return;
-    }
-    if (*arg) { console_line("Uso: help [procesos|archivos]"); return; }
-    console_line("Temas: help procesos | help archivos");
-    console_line("Comandos disponibles:");
-    for (size_t i = 0; i < shell_command_count(); i++) {
-        const struct shell_command* entry = shell_command_at(i);
-        console_write("  ");
-        console_write(entry->name);
-        console_write(" - ");
-        console_line(entry->help);
-    }
-}
+static void cmd_help(const char* arg);
 
 static void cmd_echo(const char* arg)
 {
@@ -140,8 +114,75 @@ static void cmd_meminfo(const char* arg)
 
 static const char* const window_commands[] = {
     "echo", "clear", "info", "history", "ls", "mkdir", "touch", "write", "append", "cat", "mv", "rm",
-    "fsinfo", "diskinfo", "syncfs", "descargar", "httpget", "netinfo", "resolve", "shutdown", "reboot", "reloj", "config", "devices", "ps", "htop", "apps", "spawn", "ticks", "framesinfo", "paginginfo"
+    "fsinfo", "diskinfo", "syncfs", "descargar", "httpget", "netinfo", "resolve", "shutdown", "reboot",
+    "reloj", "config", "devices", "ps", "htop", "apps", "spawn", "ticks", "framesinfo", "paginginfo"
 };
+static const char* const files_commands[] = {
+    "ls", "mkdir", "touch", "write", "append", "cat", "mv", "rm", "fsinfo", "diskinfo", "syncfs", "edit"
+};
+static const char* const process_commands[] = {
+    "apps", "spawn", "start", "run", "kill", "wait", "ps", "top", "htop", "ipc", "script", "tasks",
+    "schedtest", "blocktest", "racetest", "deadlocktest", "userdemo"
+};
+static const char* const network_commands[] = {"devices", "netinfo", "resolve", "httpget", "descargar"};
+
+static int in_list(const char* name, const char* const* list, size_t count)
+{
+    for (size_t i = 0; i < count; ++i) if (!strcmp(name, list[i])) return 1;
+    return 0;
+}
+
+#define COUNT(list) (sizeof(list) / sizeof(*(list)))
+
+static int available_in_window(const char* name)
+{
+    return in_list(name, window_commands, COUNT(window_commands)) ||
+           !strcmp(name, "start") || !strcmp(name, "run") || !strcmp(name, "kill") || !strcmp(name, "help");
+}
+
+static unsigned help_group(const char* name)
+{
+    if (in_list(name, files_commands, COUNT(files_commands))) return 0;
+    if (in_list(name, process_commands, COUNT(process_commands))) return 1;
+    if (in_list(name, network_commands, COUNT(network_commands))) return 2;
+    return 3;
+}
+
+static void show_help(const char* arg, int in_window)
+{
+    static const char* const groups[] = {"archivos", "procesos", "red", "sistema"};
+    unsigned chosen = 0;
+    if (*arg) {
+        while (chosen < COUNT(groups) && strcmp(arg, groups[chosen])) ++chosen;
+        if (chosen == COUNT(groups)) {
+            console_line("Uso: help [archivos|procesos|red|sistema]");
+            return;
+        }
+    }
+    console_line(in_window ? "Comandos de la ventana:" : "Comandos disponibles:");
+    for (unsigned group = 0; group < COUNT(groups); ++group) {
+        if (*arg && chosen != group) continue;
+        console_putc('\n');
+        console_line(groups[group]);
+        for (size_t i = 0; i < shell_command_count(); ++i) {
+            const struct shell_command* entry = shell_command_at(i);
+            if (help_group(entry->name) != group) continue;
+            if (in_window && !available_in_window(entry->name)) continue;
+            const char* help = entry->help;
+            if (in_window && !strcmp(entry->name, "start")) help = "start snake|brick|flap abre un juego";
+            if (in_window && !strcmp(entry->name, "run")) help = "run counter N ejecuta en segundo plano";
+            console_write("  ");
+            console_write(entry->name);
+            console_write(" - ");
+            console_line(help);
+        }
+    }
+}
+
+static void cmd_help(const char* arg)
+{
+    show_help(arg, 0);
+}
 
 static void shell_execute(char* cmdline, int in_window)
 {
@@ -167,24 +208,11 @@ static void shell_execute(char* cmdline, int in_window)
 
     if (in_window && !strcmp(cmd, "run")) { process_background_run(arg); return; }
     if (in_window && !strcmp(cmd, "kill")) { process_background_kill(arg); return; }
-    if (in_window && !(strcmp(cmd, "start") == 0 && desktop_game_name(arg))) {
-        if (strcmp(cmd, "help") == 0) {
-            if (*arg) { cmd_help(arg); return; }
-            console_line("Comandos de la ventana:");
-            for (size_t i = 0; i < sizeof(window_commands) / sizeof(*window_commands); i++) {
-                console_write(window_commands[i]);
-                console_putc(i % 4 == 3 ? '\n' : ' ');
-            }
-            console_line("\nstart brick | snake | flap\nrun counter N | kill PID | htop");
-            return;
-        }
-        int allowed = 0;
-        for (size_t i = 0; i < sizeof(window_commands) / sizeof(*window_commands); i++)
-            if (strcmp(cmd, window_commands[i]) == 0) allowed = 1;
-        if (!allowed) {
-            console_line("Usa help para ver los comandos de esta ventana.");
-            return;
-        }
+    if (in_window && !strcmp(cmd, "help")) { show_help(arg, 1); return; }
+    if (in_window && (!available_in_window(cmd) ||
+        (!strcmp(cmd, "start") && !desktop_game_name(arg)))) {
+        console_line("Usa help para ver los comandos de esta ventana.");
+        return;
     }
     for (size_t i = 0; i < shell_command_count(); i++) {
         const struct shell_command* entry = shell_command_at(i);

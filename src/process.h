@@ -1,11 +1,13 @@
 #ifndef MINIOS_PROCESS_H
 #define MINIOS_PROCESS_H
 #include "types.h"
-#define PROCESS_SUMMARY_SLOTS 6
+#define PROCESS_COMMAND_SLOTS 6
+#define PROCESS_APP_SLOTS 3
+#define PROCESS_SUMMARY_SLOTS (PROCESS_COMMAND_SLOTS + PROCESS_APP_SLOTS)
 #ifdef __cplusplus
 #include "tasks.h"
 namespace processes {
-constexpr size_t capacity = PROCESS_SUMMARY_SLOTS;
+constexpr size_t capacity = PROCESS_COMMAND_SLOTS;
 constexpr size_t message_capacity = 4;
 constexpr size_t message_size = 48;
 enum Result {
@@ -36,12 +38,12 @@ extern "C" {
 struct process_summary {
     uint32_t pid, ticks, turns;
     const char* name;
-    int game, background;
+    int game, background, application;
     const char* state;
 };
 int process_summary_at(size_t slot, struct process_summary* out);
 /* Procesos internos que ceden despues de cada actualizacion del escritorio. */
-uint32_t process_native_create(const char* name, void (*step)(void*), void* context);
+uint32_t process_native_create(const char* name, void (*step)(void*), void* context, int application);
 int process_native_turn(uint32_t pid);
 void process_native_close(uint32_t pid);
 void process_background_run(const char* args);

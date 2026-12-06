@@ -28,7 +28,7 @@ struct window {
     char title[RAMFS_NAME_MAX + 1];
     uint32_t frames, pid;
     int x, y;
-    int used, minimized, maximized;
+    int used, minimized, maximized, pending_key;
 };
 struct rect { int x, y, width, height; };
 struct launcher {
@@ -38,11 +38,11 @@ struct launcher {
 };
 static const struct launcher icons[] = {
     {"DOOM", "DOOM", APP_PENDING, 35, 23, 0},
-    {"WTEXT", "FILE.TXT", APP_EDITOR, 85, 23, 0},
+    {"Bloc de notas", "FILE.TXT", APP_EDITOR, 85, 23, 0},
     {"BRICK", "BRICK", APP_BRICK, 135, 23, 0},
     {"SNAKE", "SNAKE", APP_SNAKE, 185, 23, 0},
     {"FLAP", "FLAP", APP_FLAP, 235, 23, 0},
-    {"FILES", "Archivos", APP_FILES, 285, 23, 1},
+    {"Archivos", "Archivos", APP_FILES, 285, 23, 1},
     {"TERM", "Terminal", APP_TERM, 335, 23, 0},
     {"MONITOR", "Procesos", APP_MONITOR, 385, 23, 0},
     {"TERM2", "Terminal 2", APP_TERM, 435, 23, 0},
@@ -53,7 +53,7 @@ static const struct launcher icons[] = {
 
 static struct window windows[MAX_WINDOWS];
 static uint32_t surfaces[MAX_WINDOWS][APP_WIDTH * APP_HEIGHT];
-static int order[MAX_WINDOWS], count, moving, scrolling, fullscreen;
+static int order[MAX_WINDOWS], count, moving, scrolling, selecting, fullscreen;
 static int grab_x, grab_y;
 static const char *status;
 static int desktop_active;
@@ -79,10 +79,24 @@ int desktop_game_name(const char* name)
     return game_kind(name) != APP_PENDING;
 }
 
-static void game_turn(void* context)
+static const char* client_name(enum app_kind kind)
+{
+    if (kind == APP_FILES) return "archivos";
+    if (kind == APP_WEB) return "navegador";
+    if (kind == APP_EDITOR) return "bloc";
+    return 0;
+}
+
+static void window_turn(void* context)
 {
     struct window* w = context;
-    app_tick(&w->app, ++w->frames);
+    if (w->app.kind == APP_WEB) web_step();
+    else if (w->app.kind == APP_FILES) {
+        struct desktop_browser* browser = &w->app.browser;
+        int files = browser_count(browser);
+        if (browser->selected >= files) browser->selected = files ? files - 1 : 0;
+    } else if (w->app.kind == APP_EDITOR) app_key(&w->app, w->pending_key);
+    else app_tick(&w->app, ++w->frames);
 }
 
 static int in_rect(int x, int y, int left, int top, int width, int height)
@@ -115,10 +129,13 @@ static void draw_background(struct surface s)
                      TASKBAR - DESKTOP_EDGE, 0x08262c);
         return;
     }
-    for (int y = 12; y < TASKBAR; y++) {
-        unsigned tone = (y / 5) / 2;
-        uint32_t color = ((31 - tone / 4) << 16) |
-                         ((105 - tone / 2) << 8) | (116 - tone / 2);
+    const struct desktop_theme* theme = system_theme();
+    for (unsigned y = 12; y < TASKBAR; y++) {
+        uint32_t color = 0;
+        for (unsigned shift = 0; shift <= 16; shift += 8) {
+            unsigned top = theme->horizon >> shift & 255, bottom = theme->footer >> shift & 255;
+            color |= ((top * (TASKBAR - y) + bottom * (y - 12)) / (TASKBAR - 12)) << shift;
+        }
         surface_fill(s, 12, y, 616, 1, color);
     }
     /* Ilustracion pixelada original: planeta anillado y silueta de los Andes. */
@@ -162,6 +179,11 @@ static void draw_icon(struct surface s, const struct launcher *icon)
             surface_fill(s, x - 3 + dx, y + 9 - (7 - dx) / 2, 1, 8 - dx, 0xdfeceb);
     }
     if (icon->kind == APP_PENDING && !minios_doom_available()) surface_fill(s, x + 6, y + 14, 3, 3, 0xe7ba71);
+    if (icon->kind == APP_EDITOR && !icon->file) {
+        surface_text(s, x - 21, y + 22, "Bloc de", 1, WHITE);
+        surface_text(s, x - 15, y + 31, "notas", 1, WHITE);
+        return;
+    }
     int label_x = x - (int)strlen(icon->label) * 3;
     surface_text(s, label_x + 1, y + 23, icon->label, 1, 0x12303a);
     surface_text(s, label_x, y + 22, icon->label, 1, WHITE);
@@ -210,7 +232,7 @@ static struct surface view(struct surface canvas, struct rect area)
 static void draw_title(struct surface s, const struct window* w, struct rect area, int focused)
 {
     int right = area.x + area.width;
-    surface_fill(s, area.x, area.y, area.width, TITLE_H, focused ? 0x1745b8 : 0x525d65);
+    surface_fill(s, area.x, area.y, area.width, TITLE_H, focused ? system_theme()->focus : 0x525d65);
     struct rect name = {area.x + 6, area.y, area.width - 58, TITLE_H};
     surface_text(view(s, name), 0, 4, w->app.title, 1, WHITE);
     if (w->app.dirty) surface_text(s, right - 56, area.y + 4, "*", 1, WHITE);
@@ -232,6 +254,10 @@ static void draw_window(struct surface s, int slot, int focused)
         if (!w->maximized) surface_fill(s, area.x + 3, area.y + 4, area.width, area.height, 0x16333b);
         surface_fill(s, area.x, area.y, area.width, area.height, 0x161a20);
         draw_title(s, w, area, focused);
+    }
+    if (w->app.kind == APP_EDITOR) {
+        app_draw(&w->app, target);
+        return;
     }
     if (w->app.kind == APP_FILES) {
         browser_draw(&w->app.browser, target);
@@ -259,7 +285,7 @@ static void draw_window(struct surface s, int slot, int focused)
             if (open->app.kind == APP_SNAKE) snake += open->frames;
             if (open->app.kind == APP_FLAP) flap += open->frames;
         }
-        monitor_draw(content, brick, snake, flap);
+        monitor_draw(content, w->app.monitor_offset, brick, snake, flap);
     }
     if (target.width == APP_WIDTH && target.height == APP_HEIGHT) {
         surface_blit(target, 0, 0, content);
@@ -286,11 +312,11 @@ static void draw_taskbar(struct surface s, int focus)
     surface_fill(s, 12, TASKBAR, 616, 23, 0x1c2531);
     surface_fill(s, 12, TASKBAR, 616, 1, 0x3d5663);
     surface_fill(s, 15, TASKBAR + 3, 73, 17, 0x323d4e);
-    surface_text(s, 22, TASKBAR + 8, "> SHELL", 1, WHITE);
-    surface_fill(s, 94, TASKBAR + 3, 48, 17, 0x304854);
+    surface_text(s, 22, TASKBAR + 8, "> CONSOLA", 1, WHITE);
+    surface_fill(s, 94, TASKBAR + 3, 48, 17, system_theme()->control);
     surface_text(s, 104, TASKBAR + 8, "TERM", 1, WHITE);
-    surface_fill(s, 147, TASKBAR + 3, 51, 17, 0x304854);
-    surface_text(s, 157, TASKBAR + 8, "FILES", 1, WHITE);
+    surface_fill(s, 147, TASKBAR + 3, 51, 17, system_theme()->control);
+    surface_text(s, 149, TASKBAR + 8, "ARCHIVOS", 1, WHITE);
     for (int slot = 0; slot < MAX_WINDOWS; slot++) {
         struct window* w = &windows[slot];
         if (!w->used) continue;
@@ -298,7 +324,7 @@ static void draw_taskbar(struct surface s, int focus)
         uint32_t color = slot == focus ? 0x255881 : w->minimized ? 0x283342 : 0x374457;
         surface_fill(s, x, TASKBAR + 3, TASK_WIDTH - 4, 17, color);
         surface_fill(s, x + 5, TASKBAR + 16, 10, 2, w->minimized ? 0x708090 : 0x75c8dd);
-        struct rect label = {x + 5, TASKBAR + 5, TASK_WIDTH - 14, 10};
+        struct rect label = {x + 5, TASKBAR + 5, TASK_WIDTH - (w->pid ? 34 : 14), 10};
         surface_text(view(s, label), 0, 2, w->app.title, 1, WHITE);
         if (w->pid && w->pid < 10000) {
             char digits[6];
@@ -306,14 +332,15 @@ static void draw_taskbar(struct surface s, int focus)
             unsigned i = sizeof(digits) - 1;
             digits[i] = 0;
             do { digits[--i] = '0' + pid % 10; pid /= 10; } while (pid);
-            surface_text(view(s, label), 36, 2, digits + i, 1, WHITE);
+            surface_text(s, x + TASK_WIDTH - 28, TASKBAR + 7, digits + i, 1, WHITE);
         }
     }
-    surface_fill(s, 488, TASKBAR + 3, 52, 17, 0x304854);
+    surface_fill(s, 488, TASKBAR + 3, 52, 17, system_theme()->control);
     surface_text(s, 495, TASKBAR + 8, "AJUSTE", 1, WHITE);
-    char clock[12];
-    system_clock(clock);
-    surface_text(s, 622 - (int)strlen(clock) * 6, TASKBAR + 8, clock, 1, WHITE);
+    char clock[12], date[11];
+    system_datetime(clock, date);
+    surface_text(s, 622 - (int)strlen(date) * 6, TASKBAR + 2, date, 1, system_theme()->accent);
+    surface_text(s, 622 - (int)strlen(clock) * 6, TASKBAR + 13, clock, 1, WHITE);
 }
 
 static void draw(struct mouse_state mouse)
@@ -382,9 +409,10 @@ static void open_window_instance(enum app_kind kind, const char* title, int new_
     }
     memcpy(w->title, title, strlen(title) + 1);
     app_init(&w->app, kind, w->title);
-    const char* program = game_name(kind);
+    const char* app_name = client_name(kind);
+    const char* program = app_name ? app_name : game_name(kind);
     if (program) {
-        w->pid = process_native_create(program, game_turn, w);
+        w->pid = process_native_create(program, window_turn, w, app_name != 0);
         if (!w->pid) {
             w->used = 0;
             status = "Sin espacio para otro proceso";
@@ -417,7 +445,14 @@ static void window_key(struct window* w, int key)
     struct desktop_app* app = &w->app;
     if (app->kind == APP_TERM) terminal_key(&app->terminal, key);
     else if (app->kind == APP_WEB) web_key(key);
-    else if (app->kind == APP_FILES) {
+    else if (app->kind == APP_EDITOR) {
+        w->pending_key = key;
+        (void)process_native_turn(w->pid);
+    }
+    else if (app->kind == APP_MONITOR) {
+        if (key == KEY_UP) app->monitor_offset = clamp(app->monitor_offset - 1, 0, PROCESS_SUMMARY_SLOTS - 1);
+        if (key == KEY_DOWN) app->monitor_offset = clamp(app->monitor_offset + 1, 0, PROCESS_SUMMARY_SLOTS - 1);
+    } else if (app->kind == APP_FILES) {
         struct desktop_browser* browser = &app->browser;
         if (key == '\n' && browser->mode == BROWSE) open_file(browser, browser->selected);
         else browser_key(browser, key);
@@ -429,9 +464,9 @@ static void body_click(int slot, struct rect area, int x, int y)
     struct desktop_app* app = &windows[slot].app;
     struct rect body = content_rect(slot, area);
     if (!in_rect(x, y, body.x, body.y, body.width, body.height)) return;
-    if (app->kind == APP_TERM && terminal_scrollbar(&app->terminal, body.width,
-                                                  x - body.x, y - body.y)) {
-        scrolling = slot;
+    if (app->kind == APP_TERM) {
+        if (terminal_scrollbar(&app->terminal, body.width, x - body.x, y - body.y)) scrolling = slot;
+        else if (terminal_select(&app->terminal, body.width, x - body.x, y - body.y, 1)) selecting = slot;
         return;
     }
     if (app->kind == APP_WEB) {
@@ -550,7 +585,7 @@ static void desktop_run(enum app_kind initial)
     memset(windows, 0, sizeof(windows));
     web_init();
     count = 0;
-    moving = scrolling = fullscreen = -1;
+    moving = scrolling = selecting = fullscreen = -1;
     status = mouse_available() ? 0 : "Raton no detectado. Esc vuelve.";
     keyboard_desktop_mode(1);
     struct mouse_state mouse = mouse_sample();
@@ -569,7 +604,7 @@ static void desktop_run(enum app_kind initial)
         mouse = mouse_sample();
         if (mouse.left_presses != seen_click) {
             seen_click = mouse.left_presses;
-            moving = scrolling = -1;
+            moving = scrolling = selecting = -1;
             if (!click(mouse.click_x, mouse.click_y)) break;
         }
         scroll_under_mouse(mouse);
@@ -580,6 +615,14 @@ static void desktop_run(enum app_kind initial)
             if (windows[scrolling].app.kind == APP_WEB) web_drag_scroll(y - body.y);
             else terminal_drag_scroll(&windows[scrolling].app.terminal, y - body.y);
             if (!held) scrolling = -1;
+        }
+        if (selecting >= 0) {
+            struct rect body = content_rect(selecting, window_rect(selecting));
+            int held = mouse.buttons & 1;
+            int x = held ? mouse.x : mouse.release_x;
+            int y = held ? mouse.y : mouse.release_y;
+            terminal_select(&windows[selecting].app.terminal, body.width, x - body.x, y - body.y, 0);
+            if (!held) selecting = -1;
         }
         if (moving >= 0) {
             struct window *w = &windows[moving];
@@ -629,15 +672,9 @@ static void desktop_run(enum app_kind initial)
         }
         for (int i = 0; i < count; i++) {
             struct window* w = &windows[order[i]];
-            if (w->pid) (void)process_native_turn(w->pid);
-            if (w->app.kind == APP_FILES) {
-                struct desktop_browser* browser = &w->app.browser;
-                int files = browser_count(browser);
-                if (browser->selected >= files) browser->selected = files ? files - 1 : 0;
-            }
+            if (w->pid && w->app.kind != APP_EDITOR) (void)process_native_turn(w->pid);
         }
         process_background_step();
-        web_step();
         draw(mouse);
     }
 back:

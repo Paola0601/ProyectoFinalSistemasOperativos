@@ -116,8 +116,9 @@ void keyboard_on_irq(void)
         if (sc == 0x47) enqueue(KEY_HOME);
         if (desktop_keys) {
             switch (sc) {
-            case 0x4B: enqueue(KEY_LEFT); break;
-            case 0x4D: enqueue(KEY_RIGHT); break;
+            case 0x4B: enqueue(shift_pressed ? KEY_SELECT_LEFT : KEY_LEFT); break;
+            case 0x4D: enqueue(shift_pressed ? KEY_SELECT_RIGHT : KEY_RIGHT); break;
+            case 0x53: enqueue(KEY_DELETE); break;
             }
         }
         return;
@@ -133,6 +134,17 @@ void keyboard_on_irq(void)
     if (desktop_keys && control_pressed && sc == 0x1F) {
         enqueue(KEY_SAVE);
         return;
+    }
+    if (desktop_keys && control_pressed && !(sc & 0x80)) {
+        switch (sc) {
+        case 0x1e: enqueue(KEY_SELECT_ALL); return;
+        case 0x2e: enqueue(shift_pressed ? KEY_TERM_COPY : KEY_COPY); return;
+        case 0x2d: enqueue(KEY_CUT); return;
+        case 0x2f: enqueue(shift_pressed ? KEY_TERM_PASTE : KEY_PASTE); return;
+        case 0x2c: enqueue(KEY_UNDO); return;
+        case 0x15: enqueue(KEY_REDO); return;
+        case 0x30: enqueue(KEY_LEFT); return;
+        }
     }
     unsigned make = sc & 0x7F;
     if (make == 0x2A || make == 0x36) {

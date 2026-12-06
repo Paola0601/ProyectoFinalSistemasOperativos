@@ -38,9 +38,9 @@ void terminal_drag_scroll(struct desktop_terminal* term, int y)
     int range = scroll_range(term);
     if (range <= 0) return;
     int position = y - SCROLL_TOP - SCROLL_THUMB / 2;
-    if (position < 0) position = 0;
-    if (position > range) position = range;
-    term->view_offset = (unsigned)(range - position) * term->scroll_limit / (unsigned)range;
+    if (position <= SCROLL_THUMB / 2) term->view_offset = term->scroll_limit;
+    else if (position >= range - SCROLL_THUMB / 2) term->view_offset = 0;
+    else term->view_offset = (unsigned)(range - position) * term->scroll_limit / (unsigned)range;
 }
 
 int terminal_scrollbar(struct desktop_terminal* term, int width, int x, int y)
@@ -56,6 +56,7 @@ static void term_put(void* context, char c)
     struct desktop_terminal* term = context;
     if (c == '\t') c = ' ';
     if (c != '\n' && (c < 32 || c > 126)) return;
+    term->output_cursor = term->output_anchor = 0;
     if (term->output_size == TERM_SCROLLBACK_BYTES) {
         term->output_start = (term->output_start + 1) % TERM_SCROLLBACK_BYTES;
         term->output_size--;
@@ -69,7 +70,34 @@ static void term_clear(void* context)
 {
     struct desktop_terminal* term = context;
     term->output_start = term->output_size = 0;
+    term->output_cursor = term->output_anchor = 0;
     term->view_offset = term->scroll_limit = 0;
+}
+
+static char term_byte(const struct desktop_terminal* term, unsigned offset);
+
+static int copy_output_selection(struct desktop_terminal* term)
+{
+    unsigned start = term->output_cursor, end = term->output_anchor;
+    if (start > end) { start = end; end = term->output_cursor; }
+    if (start == end) return 0;
+    if (end - start > RAMFS_DATA_MAX) return 0;
+    char text[RAMFS_DATA_MAX];
+    for (unsigned i = start; i < end; ++i) text[i - start] = term_byte(term, i);
+    text_clipboard_copy(text, end - start);
+    return 1;
+}
+
+static void term_message(struct desktop_terminal* term, const char* message)
+{
+    while (*message) term_put(term, *message++);
+}
+
+static void reset_input(struct desktop_terminal* term)
+{
+    term->input[0] = 0;
+    text_edit_reset(&term->edit, 0);
+    term->history_offset = 0;
 }
 
 void terminal_key(struct desktop_terminal* term, int key)
@@ -79,53 +107,53 @@ void terminal_key(struct desktop_terminal* term, int key)
     if (key == KEY_PAGE_DOWN) { terminal_scroll(term, -page); return; }
     if (key == KEY_SCROLL_UP) { terminal_scroll(term, 1); return; }
     if (key == KEY_SCROLL_DOWN) { terminal_scroll(term, -1); return; }
-    if (key == KEY_HOME) { term->view_offset = term->scroll_limit; return; }
+    if (key == KEY_HOME && !term->edit.length) { term->view_offset = term->scroll_limit; return; }
+    if (key == KEY_END && term->view_offset) { term->view_offset = 0; return; }
     if (key == KEY_UP || key == KEY_DOWN) {
         if (term->view_offset) { terminal_scroll(term, key == KEY_UP ? 1 : -1); return; }
-        if (term->overflow) return;
-        term->view_offset = 0;
+        if (term->edit.lost) return;
         const char* line = shell_history_recall(&term->history_offset, term->history_draft,
-                                               term->input, term->length, key == KEY_UP);
+                                               term->input, term->edit.length, key == KEY_UP);
         if (line) {
-            term->length = strlen(line);
-            memcpy(term->input, line, term->length + 1);
+            unsigned length = strlen(line);
+            memcpy(term->input, line, length + 1);
+            text_edit_reset(&term->edit, length);
         }
         return;
     }
-    if (key == KEY_END) { term->view_offset = 0; return; }
-    if (key == '\n' || key == '\b' || (key >= 32 && key <= 126)) term->view_offset = 0;
-
+    if (key == KEY_TERM_COPY) {
+        if (!copy_output_selection(term))
+            (void)text_edit_key(&term->edit, term->input, SHELL_MAX_LINE - 1, KEY_COPY, 0);
+        return;
+    }
+    if (key == KEY_COPY) {
+        term->view_offset = 0;
+        term_message(term, "^C\n");
+        reset_input(term);
+        return;
+    }
     if (key == '\n') {
-        term->input[term->length] = 0;
-        if (term->overflow) {
-            const char* error = "Orden demasiado larga.\n";
-            while (*error) term_put(term, *error++);
-        } else {
-            term_put(term, '>'); term_put(term, ' ');
-            for (unsigned i = 0; i < term->length; i++) term_put(term, term->input[i]);
+        term->view_offset = 0;
+        if (term->edit.lost) term_message(term, "Orden demasiado larga.\n");
+        else {
+            term_message(term, "> ");
+            term_message(term, term->input);
             term_put(term, '\n');
             console_capture(term_put, term_clear, term);
             shell_window_execute(term->input);
             console_capture(0, 0, 0);
         }
-        term->input[0] = 0;
-        term->length = 0;
-        term->history_offset = 0;
-        term->overflow = 0;
+        reset_input(term);
         return;
     }
-    if (term->overflow) return;
-    if (key == '\b') {
-        if (term->length) term->input[--term->length] = 0;
-        return;
+    if (key == KEY_PASTE) return;
+    if (key == KEY_TERM_PASTE) key = KEY_PASTE;
+    enum text_result edit = text_edit_key(&term->edit, term->input, SHELL_MAX_LINE - 1, key, 0);
+    if (edit != TEXT_IGNORED) {
+        term->view_offset = 0;
+        term->output_cursor = term->output_anchor = 0;
     }
-    if (key < 32 || key > 126) return;
-    if (term->length == SHELL_MAX_LINE - 1) {
-        term->overflow = 1;
-        return;
-    }
-    term->input[term->length++] = (char)key;
-    term->input[term->length] = 0;
+    if (edit == TEXT_MULTILINE) term_message(term, "TERM solo pega una linea.\n");
 }
 
 struct output_cursor {
@@ -158,6 +186,26 @@ static int next_output_line(const struct desktop_terminal* term, unsigned column
     return 1;
 }
 
+int terminal_select(struct desktop_terminal* term, int width, int x, int y, int begin)
+{
+    if (begin && (y < 6 || y >= 6 + (int)term->page_rows * TERM_CELL_HEIGHT)) return 0;
+    unsigned columns = (width - 2 * TERM_PADDING - SCROLL_WIDTH) / TERM_CELL_WIDTH;
+    int row = (y - 6) / TERM_CELL_HEIGHT;
+    if (row < 0) row = 0;
+    if (row >= (int)term->page_rows) row = (int)term->page_rows - 1;
+    unsigned target = term->scroll_limit - term->view_offset + (unsigned)row;
+    struct output_cursor cursor = {0};
+    unsigned start = 0;
+    for (unsigned i = 0; i < target && next_output_line(term, columns, &cursor, 0); ++i) {}
+    start = cursor.offset;
+    unsigned col = x <= TERM_PADDING ? 0 : (unsigned)(x - TERM_PADDING) / TERM_CELL_WIDTH;
+    if (col > columns) col = columns;
+    while (col-- && start < term->output_size && term_byte(term, start) != '\n') ++start;
+    if (begin) term->output_anchor = start;
+    term->output_cursor = start;
+    return 1;
+}
+
 void terminal_draw(struct desktop_terminal* term, struct surface surface)
 {
     surface_fill(surface, 0, 0, surface.width, surface.height, 0x0a0e14);
@@ -181,9 +229,18 @@ void terminal_draw(struct desktop_terminal* term, struct surface surface)
         char line[TERM_MAX_COLUMNS + 1];
         cursor = (struct output_cursor){0};
         for (unsigned i = 0; i < end; i++) {
+            unsigned start = cursor.offset;
             next_output_line(term, columns, &cursor, i < first ? 0 : line);
-            if (i >= first)
-                surface_text(surface, TERM_PADDING, 6 + (i - first) * TERM_CELL_HEIGHT, line, 1, TEXT);
+            if (i < first) continue;
+            unsigned lo = term->output_anchor, hi = term->output_cursor;
+            if (lo > hi) { lo = hi; hi = term->output_anchor; }
+            int y = 6 + (i - first) * TERM_CELL_HEIGHT;
+            for (unsigned col = 0; line[col]; ++col) {
+                if (start + col >= lo && start + col < hi)
+                    surface_fill(surface, TERM_PADDING + col * TERM_CELL_WIDTH, y - 1,
+                                 TERM_CELL_WIDTH, 9, 0x42627c);
+            }
+            surface_text(surface, TERM_PADDING, y, line, 1, TEXT);
         }
     }
     int prompt_y = surface.height - TERM_CELL_HEIGHT;
@@ -201,11 +258,9 @@ void terminal_draw(struct desktop_terminal* term, struct surface surface)
         surface_text(surface, TERM_PADDING, prompt_y, "Salida anterior | Fin: volver", 1, AQUA);
         return;
     }
-    unsigned input_columns = columns - 3;
-    unsigned offset = term->length > input_columns ? term->length - input_columns : 0;
     surface_text(surface, TERM_PADDING, prompt_y, "> ", 1, AQUA);
-    surface_text(surface, TERM_PADDING + 2 * TERM_CELL_WIDTH, prompt_y,
-                 term->input + offset, 1, TEXT);
+    text_edit_line(surface, TERM_PADDING + 2 * TERM_CELL_WIDTH, prompt_y,
+                   columns - 3, 1, &term->edit, term->input, TEXT);
 }
 
 #define RECENT_MAX 5
@@ -273,7 +328,7 @@ static void browser_action(struct desktop_browser* browser, int button)
         browser->recent = 0;
         browser->mode = button == 0 ? NEW_NOTE : NEW_FOLDER;
         browser->name[0] = 0;
-        browser->extra_name_chars = 0;
+        text_edit_reset(&browser->edit, 0);
     }
 }
 
@@ -286,7 +341,7 @@ static void browser_begin_move(struct desktop_browser* browser, enum browser_mod
     }
     memcpy(browser->source, info.name, sizeof(browser->source));
     browser->name[0] = 0;
-    browser->extra_name_chars = 0;
+    text_edit_reset(&browser->edit, 0);
     browser->mode = mode;
     browser->status = 0;
 }
@@ -306,7 +361,7 @@ static void browser_apply(struct desktop_browser* browser)
     size_t parent = browser->mode == MOVE_ENTRY ? 0 : browser->mode == RENAME_ENTRY
                     ? ramfs_parent_length(base) : strlen(base);
     size_t length = strlen(browser->name);
-    if (browser->extra_name_chars || !length || (parent && parent + 1 + length > RAMFS_NAME_MAX)) {
+    if (browser->edit.lost || !length || (parent && parent + 1 + length > RAMFS_NAME_MAX)) {
         browser->status = "Nombre vacio o ruta larga";
         return;
     }
@@ -351,21 +406,12 @@ void browser_key(struct desktop_browser* browser, int key)
         }
         return;
     }
-    size_t length = strlen(browser->name);
-    if (key == '\n') browser_apply(browser);
-    else if (key == '\b') {
-        if (browser->extra_name_chars) browser->extra_name_chars--;
-        else if (length) browser->name[length - 1] = 0;
-        browser->status = browser->extra_name_chars ? "Nombre demasiado largo" : 0;
-    } else if (key > 32 && key < 127 && (key != '/' || browser->mode == MOVE_ENTRY)) {
-        if (length < RAMFS_NAME_MAX) {
-            browser->name[length++] = (char)key;
-            browser->name[length] = 0;
-        } else {
-            if (browser->extra_name_chars != (unsigned)-1) browser->extra_name_chars++;
-            browser->status = "Nombre demasiado largo";
-        }
-    }
+    if (key == '\n') { browser_apply(browser); return; }
+    if (key == ' ' || (key == '/' && browser->mode != MOVE_ENTRY)) return;
+    enum text_result result = text_edit_key(&browser->edit, browser->name, RAMFS_NAME_MAX, key, 0);
+    if (result != TEXT_IGNORED)
+        browser->status = browser->edit.lost ? "Nombre demasiado largo" :
+                          result == TEXT_MULTILINE ? "El nombre debe estar en una linea" : 0;
 }
 
 #define EXP_SIDEBAR 132
@@ -452,7 +498,7 @@ static void browser_wide(const struct desktop_browser* browser, struct surface s
         surface_text(surface, 149, 78,
             browser_title(browser->mode), 2, TEXT);
         surface_fill(surface, 146, 106, w - 168, 28, 0x263d51);
-        surface_text(surface, 156, 113, browser->name, 2, TEXT);
+        text_edit_line(surface, 156, 113, (w - 180) / 12, 2, &browser->edit, browser->name, TEXT);
         surface_text(surface, 148, 153, "Enter confirma  /  Esc cancela", 1, DIM);
     } else {
         explorer_button(surface, 146, 61, 90, 0, "+ Nueva nota");
@@ -495,7 +541,7 @@ void browser_draw(const struct desktop_browser* browser, struct surface surface)
         surface_text(surface, 4, 8,
             browser_title(browser->mode), 1, AQUA);
         surface_fill(surface, 2, 21, surface.width - 4, 14, 0x263d51);
-        surface_text(surface, 4, 25, browser->name, 1, TEXT);
+        text_edit_line(surface, 4, 25, (surface.width - 8) / 6, 1, &browser->edit, browser->name, TEXT);
         surface_text(surface, 4, 46, "Enter confirma / Esc cancela", 1, DIM);
     } else {
         surface_fill(surface, 0, 0, surface.width, 14, 0x223a49);
@@ -533,23 +579,31 @@ static void draw_number(struct surface surface, int x, int y, uint32_t number)
     surface_text(surface, x, y, digits + cursor, 1, TEXT);
 }
 
-void monitor_draw(struct surface surface, uint32_t brick_frames, uint32_t snake_frames, uint32_t flap_frames)
+void monitor_draw(struct surface surface, int offset, uint32_t brick_frames,
+                  uint32_t snake_frames, uint32_t flap_frames)
 {
-    surface_text(surface, 4, 5, "PID  PROGRAMA T ESTADO    TCK", 1, AQUA);
-    unsigned row = 0;
-    for (size_t slot = 0; slot < PROCESS_SUMMARY_SLOTS; slot++) {
+    surface_text(surface, 4, 5, "PID  PROGRAMA  ESTADO   TURNOS", 1, AQUA);
+    enum { VISIBLE = 6 };
+    struct process_summary queued[PROCESS_SUMMARY_SLOTS];
+    int count = 0;
+    for (size_t slot = 0; slot < PROCESS_SUMMARY_SLOTS; ++slot) {
         struct process_summary p;
-        if (!process_summary_at(slot, &p)) continue;
-        int y = 16 + row++ * 10;
-        draw_number(surface, 4, y, p.pid);
-        surface_text(surface, 34, y, p.name, 1, TEXT);
-        surface_text(surface, 88, y, p.game ? "J" : p.background ? "F" : "K", 1, DIM);
-        surface_text(surface, 100, y, p.state, 1, TEXT);
-        draw_number(surface, 160, y, p.ticks);
+        if (process_summary_at(slot, &p)) queued[count++] = p;
     }
-    if (!row) surface_text(surface, 4, 16, "Sin procesos registrados", 1, DIM);
-    surface_fill(surface, 4, 82, 180, 1, 0x284654);
-    surface_text(surface, 4, 88, "CUADROS J=Juego F=Fondo K=Hilo", 1, AQUA);
+    int max = count > VISIBLE ? count - VISIBLE : 0;
+    if (offset > max) offset = max;
+    for (int row = 0; row < VISIBLE && offset + row < count; ++row) {
+        const struct process_summary* p = &queued[offset + row];
+        int y = 16 + row * 10;
+        draw_number(surface, 4, y, p->pid);
+        surface_text(surface, 34, y, p->name, 1, p->application ? AQUA : TEXT);
+        surface_text(surface, 92, y, p->state, 1, TEXT);
+        draw_number(surface, 150, y, p->turns);
+    }
+    if (!count) surface_text(surface, 4, 16, "Sin procesos registrados", 1, DIM);
+    surface_text(surface, 4, 75, "TERM y Ajustes: escritorio", 1, DIM);
+    surface_fill(surface, 4, 83, 180, 1, 0x284654);
+    surface_text(surface, 4, 88, "CUADROS | ARRIBA/ABAJO: PID", 1, AQUA);
     surface_text(surface, 4, 100, "BRICK", 1, TEXT);
     surface_text(surface, 4, 112, "SNAKE", 1, TEXT);
     if (brick_frames) draw_number(surface, 64, 100, brick_frames);
