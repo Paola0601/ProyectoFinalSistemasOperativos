@@ -53,7 +53,7 @@ void web_init(void)
     static int initialized;
     if (initialized) return;
     initialized = 1;
-    change_message("Escribe una direccion HTTP. Ctrl+L edita la barra.");
+    change_message("Ctrl+L abre una URL. Demo FIPS usa el servidor local de Ubuntu.");
 }
 
 void web_close(void)
@@ -315,17 +315,18 @@ static void label(struct surface s, int x, int y, const char* text, uint32_t col
     surface_text(s, x, y, line, 1, color);
 }
 
+enum web_action { BACK, FORWARD, RELOAD, SAVE, HISTORY, FIPS };
 struct action { int left, width; const char* text; };
 static const struct action actions[] = {
     {7, 51, "Atras"}, {63, 66, "Adelante"}, {134, 68, "Recargar"}, {207, 62, "Guardar"},
-    {274, 68, "Historial"}
+    {274, 68, "Historial"}, {347, 88, "Demo FIPS"}
 };
 
 static int enabled(unsigned button)
 {
-    if (button == 0) return web.used && web.index > 0;
-    if (button == 1) return web.used && web.index + 1 < web.used;
-    return *web.current != 0;
+    if (button == BACK) return web.used && web.index > 0;
+    if (button == FORWARD) return web.used && web.index + 1 < web.used;
+    return button == FIPS || *web.current != 0;
 }
 
 static void toolbar(struct surface s)
@@ -334,7 +335,7 @@ static void toolbar(struct surface s)
     for (unsigned i = 0; i < sizeof(actions) / sizeof(*actions); ++i) {
         const struct action* a = &actions[i];
         int available = enabled(i);
-        surface_fill(s, a->left, 5, a->width, 17, available ? 0x31526a : 0x203946);
+        surface_fill(s, a->left, 5, a->width, 17, available ? (i == FIPS ? 0x27615e : 0x31526a) : 0x203946);
         label(s, a->left + 6, 11, a->text, available ? TEXT : MUTED);
     }
     surface_fill(s, 7, 28, s.width - 14, 19, web.field ? 0x27485d : 0x0c1b24);
@@ -344,7 +345,11 @@ static void toolbar(struct surface s)
         const char* address = web.loading ? web.request : *web.current ? web.current : "http://";
         label(s, 63, 34, address, TEXT);
     }
-    if (*web.doc.title) label(s, LEFT, 55, web.doc.title, GOLD);
+    if (*web.doc.title) {
+        surface_fill(s, 7, 51, s.width - 14, 16, 0x203b47);
+        surface_fill(s, 7, 51, 2, 16, GOLD);
+        label(s, LEFT + 5, 55, web.doc.title, GOLD);
+    }
 }
 
 static void glyph(struct surface s, int x, int y, char c, unsigned mark)
@@ -394,14 +399,20 @@ int web_click(int width, int x, int y)
         for (unsigned i = 0; i < sizeof(actions) / sizeof(*actions); ++i) {
             const struct action* a = &actions[i];
             if (x < a->left || x >= a->left + a->width || !enabled(i)) continue;
-            if (i == 4) {
+            if (i == FIPS) {
+                static const char url[] = "http://10.0.2.2:8080/fips/index.html";
+                edit_begin(EDIT_URL);
+                memcpy(web.edit, url, sizeof(url));
+                text_edit_reset(&web.input, sizeof(url) - 1);
+                change_message("Inicia el servidor en Ubuntu y pulsa Enter.");
+            } else if (i == HISTORY) {
                 web.field = EDIT_NONE;
                 web.history_open = !web.history_open;
                 web.history_choice = web.index;
-            } else if (i == 3) save_begin();
+            } else if (i == SAVE) save_begin();
             else {
                 web.history_open = 0;
-                go_history(i == 0 ? -1 : i == 1 ? 1 : 0);
+                go_history(i == BACK ? -1 : i == FORWARD ? 1 : 0);
             }
             break;
         }

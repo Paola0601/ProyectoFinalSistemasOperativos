@@ -18,13 +18,18 @@ MASKS = {tuple(map(int, bits.split(","))): letter for letter, bits in
 MASKS[(0,) * 7] = " "
 WEB_INK = {(231, 232, 223), (160, 230, 235), (255, 213, 144)}
 NOTE = b"Nota desde una pagina"
+FIPS_DIR = ROOT / "tests/fixtures/fips"
+FIPS_PAGES = {f"/fips/{name}": FIPS_DIR / name for name in
+              ("index.html", "escuelas.html", "fuentes.html")}
 
 
 class Pages(BaseHTTPRequestHandler):
     def do_GET(self):
         mime = "text/html"
         status = 200
-        if self.path == "/a/inicio.html":
+        if self.path in FIPS_PAGES:
+            body = FIPS_PAGES[self.path].read_bytes()
+        elif self.path == "/a/inicio.html":
             body = (b"<head><title>Pagina uno</title></head><h1>Inicio del navegador</h1>"
                     b"<p>Prueba de enlaces <a href='../dos.html?curso=so'>Abrir segunda pagina</a></p>"
                     b"<ul><li>Texto</li><li>Enlace</li></ul><style>.oculto { color: red }</style>")
@@ -179,6 +184,27 @@ def local_case(vm, host):
     vm.click(255, 135)
     vm.type("web.txt\n")
     vm.wait_serial(b"[web] Nota guardada en disco")
+
+    # El acceso rápido prepara la URL del servidor manual. La prueba usa
+    # su propio puerto para poder convivir con una demo abierta en WSL.
+    vm.click(408, 135)
+    wait_for(lambda: "10" in scan(vm.capture(), 93, 155, 45, {(231, 232, 223)}))
+    address(vm, base + "/fips/index.html")
+    loaded(vm, 10)
+    first_link = wait_for(lambda: page(vm, "Ver escuelas profesionales"))
+    vm.capture("navegador-fips-portada")
+    vm.click(*first_link)
+    loaded(vm, 11)
+    wait_for(lambda: page(vm, "Ingenieria de Sistemas"))
+    assert page(vm, "Ciencia de la Computacion")
+    vm.capture("navegador-fips-escuelas")
+    vm.click(60, 135)
+    loaded(vm, 12)
+    sources_link = wait_for(lambda: page(vm, "Fuentes oficiales"))
+    vm.click(*sources_link)
+    loaded(vm, 13)
+    wait_for(lambda: page(vm, "Portal de la FIPS"))
+
     vm.key("esc")
     vm.wait_serial(b"[desktop] de vuelta en la consola.")
     command(vm, "cat web.txt", NOTE)
@@ -226,13 +252,13 @@ def main(qemu, iso, internet):
             command(vm, "cat web.txt", NOTE)
         run_guest(qemu, iso, restored, "web-nota-restaurada.log", drive_args=boot + ("-nic", "none"))
         run_guest(qemu, iso, offline_case, "web-offline.log", drive_args=("-nic", "none"))
-    print("PASS navegador local: HTML, enlace relativo, historial, scroll, TERM, errores y nota persistente")
+    print("PASS navegador local: HTML, enlace relativo, historial, scroll, TERM, errores, nota persistente y portal FIPS")
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--serve"]:
         with test_server(8080, manual=False) as server:
-            print("En miniOS abre http://10.0.2.2:8080/a/inicio.html", flush=True)
+            print("En miniOS abre NAVEGADOR, pulsa Demo FIPS y presiona Enter.", flush=True)
             try:
                 server.serve_forever()
             except KeyboardInterrupt:
