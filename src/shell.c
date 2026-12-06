@@ -323,7 +323,7 @@ void shell_run(uint32_t mbi, int start_desktop)
         {"httpget", "descarga un texto por HTTP en RAMFS", net_http_command},
         {"resolve", "busca la direccion IPv4 de un dominio", net_resolve_command},
         {"descargar", "guarda una nota del servidor TFTP de QEMU", local_download},
-        {"usbcat", "lee texto de FAT12: usbcat PRUEBA.TXT", usb_cat_command},
+        {"usbcat", "lee texto de FAT12/FAT32: usbcat PRUEBA.TXT", usb_cat_command},
         {"dmesg", "muestra los eventos recientes del kernel", klog_command},
         {"devices", "enumera dispositivos y sus controladores", system_devices_command},
         {"history", "muestra los ultimos comandos (arriba/abajo recuperan)", cmd_history},

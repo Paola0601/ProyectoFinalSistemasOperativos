@@ -1,4 +1,5 @@
 #include "usb_fat.h"
+#include "klog.h"
 #include "usb_storage.h"
 #include "console.h"
 #include "ramfs.h"
@@ -7,7 +8,7 @@
 
 static struct {
     uint32_t fat, fat_size, root, root_entries, first_data, clusters, per_cluster;
-    int mounted;
+    int mounted, fat32;
     const char* problem;
 } volume;
 static uint8_t sector[USB_SECTOR_SIZE];
@@ -25,6 +26,7 @@ static const char* failed(const char* error)
     volume.mounted = 0;
     sector_lba = ~0u;
     volume.problem = error;
+    klog_event("usb", error);
     return error;
 }
 
@@ -39,6 +41,54 @@ static int read_sector(uint32_t lba)
     return 1;
 }
 
+static int valid_cluster(uint32_t cluster)
+{
+    return cluster >= 2 && cluster < volume.clusters + 2 &&
+           cluster < (volume.fat32 ? 0x0ffffff0u : 0xff0u);
+}
+
+static int end_cluster(uint32_t cluster)
+{
+    return cluster >= (volume.fat32 ? 0x0ffffff8u : 0xff8u);
+}
+
+static int parse_volume(uint32_t start, uint32_t blocks, int partition)
+{
+    uint32_t cluster = sector[13], reserved = read16(sector + 14);
+    uint32_t copies = sector[16], entries = read16(sector + 17);
+    uint32_t total = read16(sector + 19), fat = read16(sector + 22);
+    int fat32 = !entries && !fat;
+    if (!total) total = read32(sector + 32);
+    if (fat32) fat = read32(sector + 36);
+    if ((sector[0] != 0xeb && sector[0] != 0xe9) || read16(sector + 510) != 0xaa55 ||
+        read16(sector + 11) != USB_SECTOR_SIZE || !cluster || cluster > 128 ||
+        (cluster & (cluster - 1)) || !reserved || !copies || copies > 2 ||
+        !total || total > blocks || reserved >= total || !fat || fat > (total - reserved) / copies ||
+        (!fat32 && (partition || !entries || entries > 512))) return 0;
+    uint32_t root = reserved + copies * fat;
+    uint32_t root_sectors = (entries + 15) / 16;
+    if (root_sectors >= total - root) return 0;
+    uint32_t data = root + root_sectors, clusters = (total - data) / cluster;
+    unsigned active = 0;
+    if (fat32) {
+        uint32_t flags = read16(sector + 40);
+        if (flags & 0x80) active = flags & 15;
+        if (clusters < 65525 || clusters >= 0x0fffffeeu || (clusters + 129) / 128 > fat ||
+            active >= copies || read16(sector + 42)) return 0;
+        root = read32(sector + 44);
+        if (root < 2 || root >= clusters + 2) return 0;
+    } else if (!clusters || clusters >= 4085 || (clusters + 2) * 3 > fat * 1024) return 0;
+    volume.fat = start + reserved + active * fat;
+    volume.fat_size = fat;
+    volume.root = fat32 ? root : start + root;
+    volume.root_entries = entries;
+    volume.first_data = start + data;
+    volume.clusters = clusters;
+    volume.per_cluster = cluster;
+    volume.fat32 = fat32;
+    return 1;
+}
+
 static const char* mount_volume(void)
 {
     if (volume.mounted && usb_storage_ready()) return 0;
@@ -47,28 +97,27 @@ static const char* mount_volume(void)
     uint32_t blocks;
     if (!usb_storage_open(&blocks)) return failed(usb_storage_error());
     if (!read_sector(0)) return volume.problem;
-    uint32_t bytes = read16(sector + 11), cluster = sector[13], reserved = read16(sector + 14);
-    uint32_t copies = sector[16], entries = read16(sector + 17);
-    uint32_t total = read16(sector + 19), fat = read16(sector + 22);
-    if (!total) total = read32(sector + 32);
-    uint32_t root = reserved + copies * fat;
-    uint32_t data = root + (entries + 15) / 16;
-    const char* unsupported = "Formato USB incompatible (se requiere FAT12)";
-    if ((sector[0] != 0xeb && sector[0] != 0xe9) || read16(sector + 510) != 0xaa55 ||
-        bytes != USB_SECTOR_SIZE || !cluster || cluster > 64 || (cluster & (cluster - 1)) ||
-        !reserved || !copies || copies > 2 || !entries || entries > 512 || !fat ||
-        !total || total > blocks || data >= total) return failed(unsupported);
-    uint32_t clusters = (total - data) / cluster;
-    if (!clusters || clusters >= 4085 || (clusters + 2) * 3 > fat * USB_SECTOR_SIZE * 2)
-        return failed(unsupported);
-    volume.fat = reserved;
-    volume.fat_size = fat;
-    volume.root = root;
-    volume.root_entries = entries;
-    volume.first_data = data;
-    volume.clusters = clusters;
-    volume.per_cluster = cluster;
+    if (!parse_volume(0, blocks, 0)) {
+        uint32_t starts[4] = {0}, sizes[4];
+        if (read16(sector + 510) == 0xaa55) {
+            for (unsigned i = 0; i < 4; ++i) {
+                const uint8_t* p = sector + 446 + 16 * i;
+                uint32_t start = read32(p + 8), size = read32(p + 12);
+                if ((p[4] == 0x0b || p[4] == 0x0c) && start && start < blocks &&
+                    size && size <= blocks - start) { starts[i] = start; sizes[i] = size; }
+            }
+        }
+        int mounted = 0;
+        for (unsigned i = 0; i < 4 && !mounted; ++i) {
+            if (!starts[i]) continue;
+            if (!read_sector(starts[i])) return volume.problem;
+            mounted = parse_volume(starts[i], sizes[i], 1);
+        }
+        if (!mounted) return failed("Formato USB incompatible (FAT12 o FAT32)");
+    }
     volume.mounted = 1;
+    klog_event("usb", volume.fat32 ? "FAT32 montado en modo solo lectura" :
+                                   "FAT12 montado en modo solo lectura");
     volume.problem = 0;
     return 0;
 }
@@ -79,7 +128,7 @@ const char* usb_volume_status(uint32_t* pci_id)
     case USB_EMPTY_PORTS: return "UHCI sin dispositivo";
     case USB_UNSUPPORTED_CONTROLLER: return "PCI sin sondeo USB";
     case USB_PORT_CONNECTED:
-        return volume.mounted && usb_storage_ready() ? "FAT12 legible" : "UHCI conectado";
+        return volume.mounted && usb_storage_ready() ? (volume.fat32 ? "FAT32 legible" : "FAT12 legible") : "UHCI conectado";
     default: return "sin controlador";
     }
 }
@@ -91,7 +140,7 @@ const char* usb_volume_detail(void)
     case USB_EMPTY_PORTS: return "USB sin dispositivo";
     case USB_UNSUPPORTED_CONTROLLER: return "Controlador USB sin soporte UHCI";
     case USB_PORT_CONNECTED:
-        if (volume.mounted && usb_storage_ready()) return "Almacenamiento USB: FAT12 solo lectura";
+        if (volume.mounted && usb_storage_ready()) return volume.fat32 ? "Almacenamiento USB: FAT32 solo lectura" : "Almacenamiento USB: FAT12 solo lectura";
         return "Almacenamiento USB: abre Archivos > USB";
     }
     return "";
@@ -124,6 +173,8 @@ static int same_name(const char* left, const char* right)
     return *right == 0;
 }
 
+static int next_cluster(uint32_t current, uint32_t* next);
+
 static const char* scan(struct usb_file* entries, unsigned capacity, unsigned* count, int* more,
                        const char* name, uint32_t* cluster)
 {
@@ -131,8 +182,20 @@ static const char* scan(struct usb_file* entries, unsigned capacity, unsigned* c
     if (error) return error;
     *count = 0;
     *more = 0;
-    for (unsigned i = 0; i < volume.root_entries; ++i) {
-        if (!read_sector(volume.root + i / 16)) return volume.problem;
+    uint32_t root = volume.root;
+    /* Acotar el trabajo aun si la cadena de directorio tiene un ciclo. */
+    unsigned limit = volume.fat32 ? 2048 : volume.root_entries;
+    for (unsigned i = 0; i < limit; ++i) {
+        uint32_t sector_index = i / 16, lba = volume.root + sector_index;
+        if (volume.fat32) {
+            if (i && !(i % (volume.per_cluster * 16))) {
+                if (!next_cluster(root, &root)) return volume.problem;
+                if (end_cluster(root)) break;
+            }
+            if (!valid_cluster(root)) return "Directorio FAT32 invalido";
+            lba = volume.first_data + (root - 2) * volume.per_cluster + sector_index % volume.per_cluster;
+        }
+        if (!read_sector(lba)) return volume.problem;
         const uint8_t* raw = sector + (i % 16) * 32;
         if (!raw[0]) break;
         struct usb_file entry;
@@ -140,7 +203,12 @@ static const char* scan(struct usb_file* entries, unsigned capacity, unsigned* c
         if (name && !same_name(entry.name, name)) continue;
         if (*count == capacity) { *more = 1; break; }
         entries[(*count)++] = entry;
-        if (name) { *cluster = read16(raw + 26); return 0; }
+        if (name) {
+            *cluster = read16(raw + 26);
+            if (volume.fat32) *cluster |= (read16(raw + 20) & 0x0fffu) << 16;
+            return 0;
+        }
+        if (volume.fat32 && i + 1 == limit) *more = 1;
     }
     return name ? "Archivo USB no encontrado" : 0;
 }
@@ -154,9 +222,10 @@ const char* usb_files_list(struct usb_file* entries, unsigned capacity, unsigned
 
 static int next_cluster(uint32_t current, uint32_t* next)
 {
-    uint32_t offset = current + current / 2, lba = volume.fat + offset / USB_SECTOR_SIZE;
+    uint32_t offset = volume.fat32 ? current * 4 : current + current / 2, lba = volume.fat + offset / USB_SECTOR_SIZE;
     unsigned index = offset % USB_SECTOR_SIZE;
     if (!read_sector(lba)) return 0;
+    if (volume.fat32) { *next = read32(sector + index) & 0x0fffffffu; return 1; }
     unsigned low = sector[index++];
     if (index == USB_SECTOR_SIZE) {
         if (++lba >= volume.fat + volume.fat_size || !read_sector(lba)) return 0;
@@ -169,7 +238,7 @@ static int next_cluster(uint32_t current, uint32_t* next)
 
 const char* usb_file_read(const char* name, uint8_t* text, size_t capacity, size_t* size)
 {
-    const char* bad_chain = "Cadena FAT12 invalida";
+    const char* bad_chain = "Cadena FAT invalida";
     struct usb_file file;
     uint32_t cluster;
     unsigned count;
@@ -182,17 +251,19 @@ const char* usb_file_read(const char* name, uint8_t* text, size_t capacity, size
         return "Archivo USB demasiado grande (maximo 4 KiB)";
     if (!file.size) return 0;
 
-    uint8_t visited[512] = {0};
+    uint32_t visited[USB_TEXT_LIMIT / USB_SECTOR_SIZE];
+    unsigned visited_count = 0;
+    if (!volume.fat32) bad_chain = "Cadena FAT12 invalida";
     size_t written = 0;
     serial_write("[usb] leyendo ");
     serial_write(file.name);
     serial_putc('\n');
     do {
-        if (cluster < 2 || cluster >= volume.clusters + 2 || cluster >= 0xff0u)
+        if (!valid_cluster(cluster) || visited_count == USB_TEXT_LIMIT / USB_SECTOR_SIZE)
             return bad_chain;
-        uint8_t bit = 1u << (cluster % 8);
-        if (visited[cluster / 8] & bit) return bad_chain;
-        visited[cluster / 8] |= bit;
+        for (unsigned i = 0; i < visited_count; ++i)
+            if (visited[i] == cluster) return bad_chain;
+        visited[visited_count++] = cluster;
         uint32_t lba = volume.first_data + (cluster - 2) * volume.per_cluster;
         for (unsigned i = 0; i < volume.per_cluster && written < file.size; ++i) {
             if (!read_sector(lba + i)) return volume.problem;
@@ -203,7 +274,7 @@ const char* usb_file_read(const char* name, uint8_t* text, size_t capacity, size
         }
         if (!next_cluster(cluster, &cluster)) return volume.problem ? volume.problem : bad_chain;
     } while (written < file.size);
-    if (cluster < 0xff8) return bad_chain;
+    if (!end_cluster(cluster)) return bad_chain;
     for (size_t i = 0; i < written; ++i)
         if ((text[i] < 32 && text[i] != '\n' && text[i] != '\r' && text[i] != '\t') || text[i] > 126)
             return "Texto USB no compatible (solo ASCII)";

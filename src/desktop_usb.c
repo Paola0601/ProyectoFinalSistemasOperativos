@@ -95,7 +95,7 @@ void desktop_usb_draw(struct desktop_usb* usb, struct surface target)
     usb->visible = (target.height - TOP - BOTTOM) / ROW;
     surface_fill(target, 0, 0, target.width, target.height, 0x18222f);
     surface_fill(target, 0, 0, target.width, 14, 0x223a49);
-    surface_text(target, 4, 4, usb->reading ? usb->files[usb->selected].name : "USB / FAT12 solo lectura", 1, ACCENT);
+    surface_text(target, 4, 4, usb->reading ? usb->files[usb->selected].name : "USB / FAT solo lectura", 1, ACCENT);
     button(target, 4, controls, 52, "Volver");
     if (usb->reading) {
         draw_preview(usb, target);

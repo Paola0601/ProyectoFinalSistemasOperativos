@@ -14,8 +14,8 @@ KERNEL  := $(BUILD)/kernel.elf
 ISO     := $(BUILD)/miniOS.iso
 RAMFS_IMAGE ?= .minios-data.img
 RAMFS_LAYOUT ?= v1
-USB_IMAGE ?= $(BUILD)/usb-prueba.img
-QEMU_USB ?=
+USB_IMAGE ?= $(BUILD)/usb-fat32.img
+QEMU_USB ?= $(QEMU_USB_DRIVE)
 QEMU_USB_DRIVE = -device piix3-usb-uhci,id=minios-usb -drive "if=none,file=$(USB_IMAGE),format=raw,readonly=on,id=usb-media" -device usb-storage,bus=minios-usb.0,drive=usb-media
 QEMU_NET ?= -netdev user,id=lab -device ne2k_pci,netdev=lab
 QEMU_CONSOLE := -fw_cfg name=opt/minios/console,string=1
@@ -187,7 +187,8 @@ endif
 ramfs-image:
 	$(PYTHON) tools/mk_ramfs_disk.py "$(RAMFS_IMAGE)" --layout "$(RAMFS_LAYOUT)"
 
-run: $(ISO) ramfs-image
+.SECONDEXPANSION:
+run: $(ISO) ramfs-image $$(if $$(strip $$(QEMU_USB)),$$(USB_IMAGE))
 	$(QEMU) $(RAMFS_DRIVE) -accel tcg -cdrom $(ISO) -m 128M -machine pc,vmport=on -rtc base=localtime $(QEMU_NET) $(QEMU_USB) -display $(QEMU_DISPLAY)
 
 .PHONY: run-fullscreen run-tftp run-net
@@ -290,8 +291,8 @@ test-unificada: $(ISO)
 $(BUILD)/usb-prueba.img: | $(BUILD)
 	$(PYTHON) tools/mk_usb_fat12.py "$@"
 
-run-usb: QEMU_USB = $(QEMU_USB_DRIVE)
-run-usb: $(USB_IMAGE) run
+run-usb: USB_IMAGE = $(BUILD)/usb-prueba.img
+run-usb: run
 
 .PHONY: test-usb
 test-usb: $(ISO)
@@ -300,3 +301,9 @@ test-usb: $(ISO)
 .PHONY: test-defensa
 test-defensa: $(ISO)
 	$(PYTHON) tests/qemu_defensa.py "$(QEMU)" "$(ISO)"
+
+.PHONY: run-usb-fat32
+$(BUILD)/usb-fat32.img: | $(BUILD)
+	$(PYTHON) tools/mk_usb_fat32.py "$@"
+
+run-usb-fat32: run

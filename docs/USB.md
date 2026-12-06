@@ -4,10 +4,10 @@
 
 ```sh
 cd ~/proyectos/miniOS
-make run-usb
+make run
 ```
 
-El comando usa la ISO normal y conecta a QEMU una imagen FAT12 de 1,44 MiB
+El comando usa la ISO normal y conecta a QEMU una imagen FAT32
 como almacenamiento USB de solo lectura. El archivo de demostración se genera
 la primera vez. El disco ATA de notas sigue siendo independiente.
 
@@ -26,9 +26,11 @@ o si el archivo supera el límite del volumen, informa del error. Puedes volver
 a la vista principal de Archivos y abrir la copia. Ejecuta `syncfs` si quieres
 guardar esa copia en el disco virtual de notas.
 
-Tras la lectura, **Configuración → Dispositivos** muestra **FAT12 legible**.
+Tras la lectura, **Configuración → Dispositivos** muestra **FAT32 legible**.
 También distingue un puerto vacío, un USB conectado y la ausencia de
 controlador. Si vuelves a conectar la unidad, pulsa **Actualizar** en Archivos.
+
+Usa `make run-usb` si necesitas demostrar la lectura de la imagen FAT12 de 1,44 MiB. El comando `make run-usb-fat32` sigue disponible como alias del arranque normal.
 
 ## Alcance implementado
 
@@ -37,7 +39,9 @@ Bulk-Only Transport, SCSI transparente y LUN 0. Solo se envían comandos de
 control, diagnóstico y lectura. Los archivos tienen hasta 4 KiB, nombres
 cortos 8.3 y contenido ASCII. El lector acepta un volumen FAT12 sin tabla de
 particiones, sectores de 512 bytes y archivos TXT en el directorio raíz.
-Soporta archivos fragmentados. FAT16, FAT32, exFAT, NTFS, nombres largos,
+Soporta archivos fragmentados. FAT32 admite volúmenes sin partición y particiones
+primarias MBR de tipo 0B o 0C, con hasta 2048 entradas exploradas en la raíz.
+FAT16, GPT, exFAT, NTFS, nombres largos,
 subdirectorios USB y concentradores quedan fuera de esta versión.
 
 ## Prueba reproducible
@@ -58,7 +62,7 @@ La lectura de PRUEBA.TXT mostró este contenido en QEMU.
 
 ```text
 Lectura USB en miniOS
-Segunda linea desde FAT12
+Segunda linea desde FAT32
 ```
 
 Para montar una imagen FAT12 propia de solo lectura, indica su ruta con
@@ -74,4 +78,5 @@ En el equipo de prueba, Windows detectó una memoria HP de 31 GB con FAT32
 y Ubuntu estaba en WSL 2. QEMU ofrecía el dispositivo usb-host. Windows carecía
 del programa y del servicio usbipd-win y la memoria no estaba enumerada en WSL.
 La prueba física se detuvo entre Windows y WSL. La unidad permaneció intacta.
-Además, leer archivos de esa memoria requerirá un lector FAT32 en miniOS.
+La lectura FAT32 se verificó en una imagen MBR emulada. Para probar esta
+memoria física todavía hace falta pasarla de Windows a WSL y QEMU.

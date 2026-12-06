@@ -13,6 +13,7 @@ from qemu_web import scan
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from mk_usb_fat12 import DEMO, LONG_TEXT, image
+from mk_usb_fat32 import DEMO32, fat32_demo
 
 INK = {(231, 232, 223), (134, 219, 195)}
 CONTROLLER = ("-device", "piix3-usb-uhci,id=minios-usb")
@@ -31,6 +32,7 @@ def read_and_copy(vm):
     command(vm, "devices", b"USB: UHCI conectado")
     command(vm, "usbcat prueba.txt", DEMO)
     command(vm, "devices", b"USB: FAT12 legible")
+    command(vm, "dmesg", b"usb: FAT12 montado en modo solo lectura")
     command(vm, "usbcat AUSENTE.TXT", b"ERROR: Archivo USB no encontrado")
     command(vm, "usbcat LARGO.TXT", LONG_TEXT)
     command(vm, "usbcat ROTA.TXT", b"ERROR: Cadena FAT12 invalida")
@@ -82,7 +84,15 @@ def unplug_during_read(vm):
     vm.wait_serial(b"ERROR: USB desconectado")
     assert b"Linea USB 000" not in vm.serial.read_bytes()[start:]
     command(vm, "devices", b"USB: UHCI sin dispositivo")
+    command(vm, "dmesg", b"usb: USB desconectado")
     command(vm, "echo sigue operativo", b"\nsigue operativo\n")
+
+
+def read_fat32(vm):
+    vm.wait_serial(b"miniOS> ")
+    command(vm, "usbcat PRUEBA.TXT", DEMO32)
+    command(vm, "devices", b"USB: FAT32 legible")
+    command(vm, "dmesg", b"usb: FAT32 montado en modo solo lectura")
 
 
 def main(qemu, iso):
@@ -113,6 +123,12 @@ def main(qemu, iso):
         run_guest(qemu, iso, lambda vm: (vm.wait_serial(b"miniOS> "), command(vm, "cat PRUEBA.TXT", DEMO)),
                   "usb-copia-persistente.log", drive_args=boot + data)
         assert hashlib.sha256(thumb.read_bytes()).digest() == digest
+        fat32 = temp / "fat32.img"
+        fat32_demo(fat32)
+        before = hashlib.sha256(fat32.read_bytes()).digest()
+        run_guest(qemu, iso, read_fat32, "usb-fat32.log", drive_args=boot + media(fat32))
+        assert hashlib.sha256(fat32.read_bytes()).digest() == before
+        print("PASS FAT32: particion MBR, cluster alto y volumen sin modificaciones")
     print("PASS USB: FAT12 solo lectura, archivo fragmentado, formato invalido, desconexion y copia a RAMFS")
     print("Contenido leido por el invitado:")
     print(DEMO.decode("ascii").rstrip())
