@@ -128,5 +128,11 @@ void fb_terminal_cell(int row, int col, uint16_t entry)
     struct surface s = fb_canvas();
     surface_fill(s, x, y, 8, 19, palette[entry >> 12]);
     char letter[] = {(char)entry, 0};
-    surface_text(s, x + 1, y + 6, letter, 1, palette[(entry >> 8) & 15u]);
+    uint32_t glyph[35] = {0};
+    struct surface mask = {glyph, 5, 7, 5};
+    surface_text(mask, 0, 0, letter, 1, 1);
+    uint32_t ink = palette[(entry >> 8) & 15u];
+    for (int gy = 0; gy < 7; ++gy)
+        for (int gx = 0; gx < 5; ++gx)
+            if (glyph[gy * 5 + gx]) surface_fill(s, x + 1 + gx, y + 2 + gy * 2, 1, 2, ink);
 }

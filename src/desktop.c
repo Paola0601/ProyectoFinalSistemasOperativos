@@ -171,12 +171,20 @@ static void draw_icon(struct surface s, const struct launcher *icon)
     int x = icon->x, y = icon->y;
     surface_fill(s, x - 9, y, 18, 18, 0x29343a);
     surface_fill(s, x - 9, y, 18, 1, 0x4b6570);
-    if (icon->file) {
-        for (int line = 0; line < 4; line++)
+    static const char* const symbols[] = {
+        [APP_PENDING]="D", [APP_BRICK]="B", [APP_SNAKE]="S", [APP_FLAP]="F",
+        [APP_TERM]=">", [APP_MONITOR]="M", [APP_WEB]="W", [APP_EDITOR]="T", [APP_FILES]="A"
+    };
+    static const uint32_t colors[] = {
+        [APP_PENDING]=0xef8479, [APP_BRICK]=0xb5a5ff, [APP_SNAKE]=0x9be3a6,
+        [APP_FLAP]=0xffcb77, [APP_TERM]=0xa3f0da, [APP_MONITOR]=0xa5d6ff,
+        [APP_WEB]=0x83dfea, [APP_EDITOR]=0xffbbda, [APP_FILES]=0xffd697
+    };
+    if (icon->file && icon->kind == APP_EDITOR) {
+        for (int line = 0; line < 4; ++line)
             surface_fill(s, x - 5, y + 4 + line * 3, 10, 1, 0xd9e0d9);
-    } else {
-        for (int dx = 0; dx < 8; dx++)
-            surface_fill(s, x - 3 + dx, y + 9 - (7 - dx) / 2, 1, 8 - dx, 0xdfeceb);
+    } else if (symbols[icon->kind]) {
+        surface_text(s, x - 5, y + 2, symbols[icon->kind], 2, colors[icon->kind]);
     }
     if (icon->kind == APP_PENDING && !minios_doom_available()) surface_fill(s, x + 6, y + 14, 3, 3, 0xe7ba71);
     if (icon->kind == APP_EDITOR && !icon->file) {
@@ -235,6 +243,8 @@ static void draw_title(struct surface s, const struct window* w, struct rect are
     surface_fill(s, area.x, area.y, area.width, TITLE_H, focused ? system_theme()->focus : 0x525d65);
     struct rect name = {area.x + 6, area.y, area.width - 58, TITLE_H};
     surface_text(view(s, name), 0, 4, w->app.title, 1, WHITE);
+    if (w->app.kind == APP_TERM)
+        surface_text(s, right - 59, area.y + 4, "+", 1, WHITE);
     if (w->app.dirty) surface_text(s, right - 56, area.y + 4, "*", 1, WHITE);
     surface_fill(s, right - 46, area.y + 3, 12, 10, 0x263342);
     surface_text(s, right - 43, area.y + 5, "-", 1, WHITE);
@@ -346,8 +356,11 @@ static void draw_taskbar(struct surface s, int focus)
 static void draw(struct mouse_state mouse)
 {
     struct surface s = fb_canvas();
-    if (fullscreen >= 0) draw_window(s, fullscreen, 1);
-    else {
+    if (fullscreen >= 0) {
+        draw_window(s, fullscreen, 1);
+        surface_fill(s, FB_WIDTH - 112, 4, 108, 16, system_theme()->control);
+        surface_text(s, FB_WIDTH - 107, 8, "Salir pantalla", 1, WHITE);
+    } else {
         int focus = focused_position();
         draw_background(s);
         for (unsigned i = 0; i < sizeof(icons)/sizeof(icons[0]); i++) draw_icon(s, &icons[i]);
@@ -490,7 +503,8 @@ static int click(int x, int y)
 {
     status = 0;
     if (fullscreen >= 0) {
-        body_click(fullscreen, window_rect(fullscreen), x, y);
+        if (in_rect(x, y, FB_WIDTH - 112, 4, 108, 16)) fullscreen = -1;
+        else body_click(fullscreen, window_rect(fullscreen), x, y);
         return 1;
     }
     if (in_rect(x, y, 12, TASKBAR, 76, 23)) return 0;
@@ -528,6 +542,8 @@ static int click(int x, int y)
                 w->maximized = !w->maximized;
             } else if (from_right <= 48) {
                 w->minimized = 1;
+            } else if (from_right <= 64 && w->app.kind == APP_TERM) {
+                open_window(APP_TERM, !strcmp(w->title, "Terminal") ? "Terminal 2" : "Terminal");
             } else if (!w->maximized) {
                 moving = slot;
                 grab_x = x - w->x;
