@@ -195,30 +195,70 @@ static void memory_value(struct surface target, int y, const char* label, uint32
     surface_text(target, 109, y, text + i, 1, LABEL);
 }
 
+static const char* thread_label(uint32_t tid)
+{
+    if (tid == 1) return "Hilo 1";
+    if (tid == 2) return "Hilo 2";
+    return "Nadie";
+}
+
+static void deadlock_draw(struct surface target)
+{
+    struct demo_snapshot snapshot;
+    unsigned step, total;
+    int status = deadlock_panel_current(&snapshot, &step, &total);
+    surface_text(target, 5, 6, "Deadlocks", 1, ACCENT);
+    button(target, 5, 20, 82, "Probar ciclo");
+    button(target, 92, 20, 86, "Caso seguro");
+    button(target, 5, 100, 68, "Volver");
+    if (status <= 0) {
+        surface_text(target, 5, 51, status < 0 ? "Demo ocupada o con error" :
+                     "Elige una prueba", 1, LABEL);
+        return;
+    }
+
+    static const char* const events[] = {
+        "Mutex adquirido", "Espera registrada", "Mutex liberado",
+        "Detector: hay ciclo", "Detector: sin ciclo", "Grupo de demo limpio"
+    };
+    surface_text(target, 5, 39, events[snapshot.event], 1,
+                 snapshot.event == DEMO_CYCLE ? 0xfca58e : ACCENT);
+    static const char* const headings[] = {"Mutex", "Propietario", "En espera"};
+    static const int columns[] = {5, 48, 119};
+    surface_fill(target, 4, 51, 175, 11, system_theme()->control);
+    for (unsigned col = 0; col < 3; ++col)
+        surface_text(target, columns[col], 53, headings[col], 1, LABEL);
+    for (unsigned i = 0; i < 2; ++i) {
+        int y = 66 + 11 * i;
+        surface_text(target, columns[0], y, i == 0 ? "R1" : "R2", 1, ACCENT);
+        surface_text(target, columns[1], y, thread_label(snapshot.owners[i]), 1, LABEL);
+        surface_text(target, columns[2], y, thread_label(snapshot.waiters[i]), 1, LABEL);
+    }
+    if (snapshot.event == DEMO_CLEANUP)
+        surface_text(target, 5, 89, "Pilas y mutex libres", 1, ACCENT);
+    if (snapshot.event == DEMO_FINISHED) {
+        surface_text(target, 5, 89, "Hilos terminados", 1, ACCENT);
+        char count[] = {'0' + snapshot.finished, 0};
+        surface_text(target, 105, 89, count, 1, LABEL);
+    }
+    if (step < total) button(target, 100, 100, 78, "Siguiente");
+    else surface_text(target, 104, 104, "Fin de traza", 1, ACCENT);
+    char position[6];
+    unsigned end = 0;
+    if (step >= 10) position[end++] = '0' + step / 10;
+    position[end++] = '0' + step % 10;
+    position[end++] = '/';
+    if (total >= 10) position[end++] = '0' + total / 10;
+    position[end++] = '0' + total % 10;
+    position[end] = 0;
+    surface_text(target, 145, 6, position, 1, LABEL);
+}
+
 void settings_draw(const struct settings_panel* panel, struct surface target)
 {
     surface_fill(target, 0, 0, target.width, target.height, 0x0a1119);
     if (panel->view == SETTINGS_DEADLOCK) {
-        int status = deadlock_panel_latest(0, 0);
-        surface_text(target, 5, 6, "Espera entre hilos", 1, ACCENT);
-        button(target, 5, 20, 82, "Probar ciclo");
-        button(target, 92, 20, 86, "Caso seguro");
-        if (status == 2) {
-            for (unsigned i = 0; i < 2; ++i) {
-                struct demo_edge edge;
-                deadlock_panel_latest(&edge, i);
-                if (!edge.resource) continue;
-                int y = 43 + 22 * i;
-                memory_value(target, y, "Hilo que espera", edge.waiter);
-                memory_value(target, y + 10, "Hilo propietario", edge.owner);
-                surface_text(target, 145, y + 5, edge.resource, 1, ACCENT);
-            }
-            surface_text(target, 5, 88, "Detector: ciclo encontrado", 1, LABEL);
-        } else {
-            surface_text(target, 5, 49, status == 1 ? "Detector: sin ciclo" :
-                         status < 0 ? "Demo ocupada o con error" : "Ejecuta una prueba", 1, LABEL);
-        }
-        button(target, 5, 100, 68, "Volver");
+        deadlock_draw(target);
     } else if (panel->view == SETTINGS_MEMORY) {
         uint32_t available, allocated;
         frames_stats(&available, &allocated);
@@ -275,7 +315,10 @@ void settings_click(struct settings_panel* panel, int x, int y)
     panel->notice = 0;
     if (panel->view == SETTINGS_DEADLOCK) {
         if (y >= 20 && y < 35 && (x < 87 || x >= 92)) deadlock_panel_run(x >= 92);
-        else if (x < 73 && y >= 100 && y < 115) panel->view = SETTINGS_HOME;
+        else if (y >= 100 && y < 115) {
+            if (x < 73) panel->view = SETTINGS_HOME;
+            else if (x >= 100 && x < 178) deadlock_panel_next();
+        }
         return;
     }
     if (panel->view == SETTINGS_DEVICES || panel->view == SETTINGS_MEMORY) {

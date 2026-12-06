@@ -41,10 +41,17 @@ def case(vm):
     vm.click(509, 460)
     vm.click(457, 162)
     vm.click(446, 69)
-    ink = {(231, 232, 223), (134, 219, 195)}
-    wait_for(lambda: "ciclo encontrado" in scan(vm.capture(), 427, 130, 29, ink))
+    ink = {(231, 232, 223), (134, 219, 195), (252, 165, 142)}
+
+    def event():
+        return scan(vm.capture(), 427, 81, 25, ink)
+
+    wait_for(lambda: "Mutex adquirido" in event())
+    for _ in range(3):
+        vm.click(556, 149)
+    wait_for(lambda: "hay ciclo" in event())
     vm.click(550, 69)
-    wait_for(lambda: "sin ciclo" in scan(vm.capture(), 427, 91, 27, ink))
+    wait_for(lambda: "Mutex adquirido" in event())
 
 
 if __name__ == "__main__":

@@ -9,9 +9,34 @@ tasks::TCB workers[2];
 struct Scenario {
     synchronization::Mutex first{"R1"};
     synchronization::Mutex second{"R2"};
+    experiments::DeadlockResult& result;
     bool ordered;
     bool ok = true;
-    explicit Scenario(bool same_order) : ordered(same_order) {}
+    Scenario(bool same_order, experiments::DeadlockResult& output)
+        : result(output), ordered(same_order) {}
+
+    void capture(demo_event event)
+    {
+        demo_snapshot snapshot{};
+        snapshot.event = event;
+        synchronization::Mutex* resources[] = {&first, &second};
+        for (size_t i = 0; i < 2; ++i) {
+            const tasks::TCB* owner = resources[i]->owner();
+            if (owner) snapshot.owners[i] = owner->tid;
+        }
+        for (size_t i = 0; i < scheduler::task_count(); ++i) {
+            const auto& info = *scheduler::task_at(i);
+            if (info.task->state != tasks::TaskState::Blocked || !info.wait_queue) continue;
+            for (size_t resource = 0; resource < 2; ++resource) {
+                if (info.wait_queue->mutex() == resources[resource])
+                    snapshot.waiters[resource] = info.task->tid;
+            }
+        }
+        if (event == DEMO_WAITING && !snapshot.waiters[0] && !snapshot.waiters[1]) return;
+        snapshot.finished = result.finished;
+        if (result.trace_count < result.trace_capacity)
+            result.trace[result.trace_count++] = snapshot;
+    }
 };
 Scenario* scenario = nullptr;
 
@@ -22,10 +47,15 @@ void worker(size_t index)
     const size_t first = s.ordered ? 0 : index;
     const size_t second = 1 - first;
     if (!resources[first]->lock()) { s.ok = false; return; }
+    s.capture(DEMO_ACQUIRED);
     if (!tasks::yield()) { s.ok = false; return; }
+    s.capture(DEMO_WAITING);
     if (!resources[second]->lock()) { s.ok = false; return; }
-    if (!resources[second]->unlock()) s.ok = false;
-    if (!resources[first]->unlock()) s.ok = false;
+    s.capture(DEMO_ACQUIRED);
+    if (resources[second]->unlock()) s.capture(DEMO_UNLOCKED);
+    else s.ok = false;
+    if (resources[first]->unlock()) s.capture(DEMO_UNLOCKED);
+    else s.ok = false;
 }
 void worker_a() { worker(0); }
 void worker_b() { worker(1); }
@@ -46,7 +76,7 @@ bool deadlock_demo(bool ordered, DeadlockResult& result)
             return false;
         }
     }
-    Scenario local(ordered);
+    Scenario local(ordered, result);
     scenario = &local;
     // Intercalacion cooperativa controlada en un CPU, sin esperar ticks.
     const uint32_t flags = irq_save();
@@ -71,6 +101,7 @@ bool deadlock_demo(bool ordered, DeadlockResult& result)
                 expected = false;
         }
     }
+    if (expected) local.capture(ordered ? DEMO_FINISHED : DEMO_CYCLE);
     bool released = true;
     if (!completed) released = scheduler::cancel_pending();
     for (size_t i = 0; i < 2; ++i) {
@@ -80,6 +111,7 @@ bool deadlock_demo(bool ordered, DeadlockResult& result)
     deadlock::Cycle after{};
     if (local.first.owner() || local.second.owner() || deadlock::find_cycle(after))
         released = false;
+    if (released && !completed) local.capture(DEMO_CLEANUP);
     // Mantener mutexes vivos hasta limpiar colas y propietarios.
     scenario = nullptr;
     irq_restore(flags);

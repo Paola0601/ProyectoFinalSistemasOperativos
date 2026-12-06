@@ -7,6 +7,7 @@ extern "C" {
 namespace {
 experiments::DeadlockResult latest;
 int panel_status;
+unsigned panel_index;
 void number(uint32_t value)
 {
     char text[10]; size_t length = 0;
@@ -56,17 +57,22 @@ extern "C" int deadlock_demo_commands_init(void)
 
 extern "C" void deadlock_panel_run(int ordered)
 {
-    panel_status = experiments::deadlock_demo(ordered != 0, latest) ? (ordered ? 1 : 2) : -1;
+    panel_status = experiments::deadlock_demo(ordered != 0, latest) ? 1 : -1;
+    panel_index = 0;
 }
 
-extern "C" int deadlock_panel_latest(struct demo_edge* edge, unsigned index)
+extern "C" int deadlock_panel_current(struct demo_snapshot* snapshot,
+                                      unsigned* step, unsigned* total)
 {
-    if (edge) {
-        *edge = {};
-        if (panel_status == 2 && index < latest.cycle.length) {
-            const auto& step = latest.cycle.steps[index];
-            *edge = {step.waiter_tid, step.owner_tid, step.resource_name};
-        }
+    if (panel_status == 1) {
+        *snapshot = latest.trace[panel_index];
+        *step = panel_index + 1;
+        *total = latest.trace_count;
     }
     return panel_status;
+}
+
+extern "C" void deadlock_panel_next(void)
+{
+    if (panel_status == 1 && panel_index + 1 < latest.trace_count) ++panel_index;
 }

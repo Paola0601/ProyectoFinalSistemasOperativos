@@ -248,7 +248,7 @@ test-doom: $(ISO)
 
 .PHONY: test-entrega test-api
 test-entrega: test-api test-contexto test-scheduler test-bloqueo test-sincronizacion \
-             test-deadlocks test-procesos test-gui test-storage test-session test-tftp test-move test-net test-user test-volume test-web test-doom test-unificada test-usb test-defensa
+             test-deadlocks test-procesos test-gui test-storage test-session test-tftp test-move test-net test-user test-volume test-web test-doom test-unificada test-usb test-defensa test-pinky-interactivo
 	grub-file --is-x86-multiboot2 "$(KERNEL)"
 	@echo "PASS entrega: kernel Multiboot2 y pruebas de QEMU"
 
@@ -301,6 +301,10 @@ test-usb: $(ISO)
 .PHONY: test-defensa
 test-defensa: $(ISO)
 	$(PYTHON) tests/qemu_defensa.py "$(QEMU)" "$(ISO)"
+
+.PHONY: test-pinky-interactivo
+test-pinky-interactivo: $(ISO)
+	$(PYTHON) tests/qemu_pinky_interactivo.py "$(QEMU)" "$(ISO)"
 
 .PHONY: run-usb-fat32
 $(BUILD)/usb-fat32.img: | $(BUILD)
