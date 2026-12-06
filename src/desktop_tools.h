@@ -4,6 +4,7 @@
 #include "shell.h"
 #include "ramfs.h"
 #include "text_edit.h"
+#include "desktop_usb.h"
 
 #define TERM_SCROLLBACK_BYTES 8192u
 #define FILE_ROWS 9
@@ -24,17 +25,18 @@ int terminal_select(struct desktop_terminal* term, int width, int x, int y, int 
 /* Devuelve 1 cuando el puntero toma la barra. Arrastrar acepta y fuera de ella. */
 int terminal_scrollbar(struct desktop_terminal* term, int width, int x, int y);
 void terminal_drag_scroll(struct desktop_terminal* term, int y);
-enum browser_mode { BROWSE, NEW_NOTE, NEW_FOLDER, RENAME_ENTRY, MOVE_ENTRY };
+enum browser_mode { BROWSE, BROWSE_USB, NEW_NOTE, NEW_FOLDER, RENAME_ENTRY, MOVE_ENTRY };
 struct desktop_browser {
     char path[RAMFS_NAME_MAX + 1], name[RAMFS_NAME_MAX + 1], source[RAMFS_NAME_MAX + 1];
     int selected, recent;
     struct text_edit edit;
     enum browser_mode mode;
+    struct desktop_usb usb;
     const char* status;
 };
 int browser_count(const struct desktop_browser* browser);
 int browser_file_at(const struct desktop_browser* browser, int row, struct ramfs_info* info);
-void browser_draw(const struct desktop_browser* browser, struct surface surface);
+void browser_draw(struct desktop_browser* browser, struct surface surface);
 /* Devuelve el indice de una entrada o -1 si el clic fue un control. */
 int browser_click(struct desktop_browser* browser, int width, int height, int x, int y);
 void browser_remember(const char* path);

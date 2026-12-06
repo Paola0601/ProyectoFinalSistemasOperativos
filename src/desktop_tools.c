@@ -389,8 +389,19 @@ static void browser_apply(struct desktop_browser* browser)
         browser->status = ramfs_disk_sync() ? "Guardado en disco" : "Solo RAM: ver diskinfo";
 }
 
+static void browser_open_usb(struct desktop_browser* browser)
+{
+    browser->mode = BROWSE_USB;
+    desktop_usb_refresh(&browser->usb);
+}
+
 void browser_key(struct desktop_browser* browser, int key)
 {
+    if (key == KEY_USB && (browser->mode == BROWSE || browser->mode == BROWSE_USB)) {
+        browser_open_usb(browser);
+        return;
+    }
+    if (browser->mode == BROWSE_USB) { desktop_usb_key(&browser->usb, key); return; }
     if (browser->mode == BROWSE) {
         if (key == KEY_RENAME || key == KEY_MOVE) {
             browser_begin_move(browser, key == KEY_RENAME ? RENAME_ENTRY : MOVE_ENTRY);
@@ -433,7 +444,16 @@ static void browser_root(struct desktop_browser* browser)
 
 int browser_click(struct desktop_browser* browser, int width, int height, int x, int y)
 {
+    if (browser->mode == BROWSE_USB) {
+        if (!desktop_usb_click(&browser->usb, width, height, x, y)) browser->mode = BROWSE;
+        return -1;
+    }
     if (browser->mode != BROWSE) return -1;
+    if ((width < 400 && y < 14 && x >= width - 30) ||
+        (width >= 400 && x < EXP_SIDEBAR && y >= 160 && y < 184)) {
+        browser_open_usb(browser);
+        return -1;
+    }
     if (width < 400) {
         if (y >= 108 && y < 122)
             browser_action(browser, x < 54 ? 0 : x < 118 ? 1 : 2);
@@ -494,6 +514,7 @@ static void browser_wide(const struct desktop_browser* browser, struct surface s
     explorer_button(surface, 10, 70, 110, !browser->recent && !*browser->path, "Raiz");
     explorer_button(surface, 10, 100, 110, browser->recent, "Recientes");
     explorer_button(surface, 10, 130, 110, 0, "Subir un nivel");
+    if (browser->mode == BROWSE) explorer_button(surface, 10, 160, 110, 0, "USB");
     if (browser->mode != BROWSE) {
         surface_text(surface, 149, 78,
             browser_title(browser->mode), 2, TEXT);
@@ -533,8 +554,9 @@ static void browser_wide(const struct desktop_browser* browser, struct surface s
         browser->status ? browser->status : "Clic o Enter abre  /  Retroceso sube", 1, DIM);
 }
 
-void browser_draw(const struct desktop_browser* browser, struct surface surface)
+void browser_draw(struct desktop_browser* browser, struct surface surface)
 {
+    if (browser->mode == BROWSE_USB) { desktop_usb_draw(&browser->usb, surface); return; }
     if (surface.width >= 400) { browser_wide(browser, surface); return; }
     surface_fill(surface, 0, 0, surface.width, surface.height, 0x18222f);
     if (browser->mode != BROWSE) {
@@ -547,6 +569,8 @@ void browser_draw(const struct desktop_browser* browser, struct surface surface)
         surface_fill(surface, 0, 0, surface.width, 14, 0x223a49);
         surface_text(surface, 4, 4,
             browser->recent ? "Archivos recientes" : *browser->path ? browser->path : "RAMFS / raiz", 1, AQUA);
+        surface_fill(surface, surface.width - 30, 0, 30, 14, 0x304854);
+        surface_text(surface, surface.width - 24, 4, "USB", 1, TEXT);
         int row = browser_top(browser->selected, FILE_ROWS);
         struct ramfs_info info;
         for (int i = 0; i < FILE_ROWS && browser_file_at(browser, row+i, &info); i++) {
