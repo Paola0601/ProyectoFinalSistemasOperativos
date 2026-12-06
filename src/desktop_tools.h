@@ -5,6 +5,7 @@
 #include "ramfs.h"
 #include "text_edit.h"
 #include "desktop_usb.h"
+#include "process.h"
 
 #define TERM_SCROLLBACK_BYTES 8192u
 #define FILE_ROWS 9
@@ -17,11 +18,16 @@ struct desktop_terminal {
     unsigned output_cursor, output_anchor;
     struct text_edit edit;
     uint32_t pinky_pid;
+    int live, live_offset, live_limit, live_rows, live_top, live_rail;
+    uint32_t live_sample_tick;
+    struct { uint32_t pid, ticks; int cpu; } live_sample[PROCESS_SUMMARY_SLOTS];
+    int live_sample_valid;
 };
 
 void terminal_key(struct desktop_terminal* term, int key);
 void terminal_scroll(struct desktop_terminal* term, int rows);
 void terminal_draw(struct desktop_terminal* term, struct surface surface);
+int terminal_live_exit(struct desktop_terminal* term, int width, int x, int y);
 int terminal_select(struct desktop_terminal* term, int width, int x, int y, int begin);
 /* Devuelve 1 cuando el puntero toma la barra. Arrastrar acepta y fuera de ella. */
 int terminal_scrollbar(struct desktop_terminal* term, int width, int x, int y);
@@ -31,7 +37,6 @@ struct desktop_browser {
     char path[RAMFS_NAME_MAX + 1], name[RAMFS_NAME_MAX + 1], source[RAMFS_NAME_MAX + 1];
     int selected, recent;
     struct text_edit edit;
-    uint32_t pinky_pid;
     enum browser_mode mode;
     struct desktop_usb usb;
     const char* status;

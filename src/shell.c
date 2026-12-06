@@ -174,6 +174,7 @@ static void show_help(const char* arg, int in_window)
             const char* help = entry->help;
             if (in_window && !strcmp(entry->name, "start")) help = "start snake|brick|flap abre un juego";
             if (in_window && !strcmp(entry->name, "run")) help = "run counter N | run pinky archivo.pky";
+            if (in_window && !strcmp(entry->name, "htop")) help = "htop consulta | htop live actualiza";
             console_write("  ");
             console_write(entry->name);
             console_write(" - ");
@@ -189,7 +190,7 @@ static void cmd_help(const char* arg)
 
 static void run_pinky_console(const char* path);
 
-static void shell_execute(char* cmdline, uint32_t* pinky_pid)
+static void shell_execute(char* cmdline, uint32_t* pinky_pid, int* live)
 {
     char* cmd = cmdline;
     while ((*cmd == ' ' || *cmd == '\t')) {
@@ -226,6 +227,7 @@ static void shell_execute(char* cmdline, uint32_t* pinky_pid)
         }
         return;
     }
+    if (in_window && !strcmp(cmd, "htop") && !strcmp(arg, "live")) { *live = 1; return; }
     if (in_window && !strcmp(cmd, "run")) { process_background_run(arg); return; }
     if (in_window && !strcmp(cmd, "kill")) { process_background_kill(arg); return; }
     if (in_window && !strcmp(cmd, "help")) { show_help(arg, 1); return; }
@@ -246,10 +248,10 @@ static void shell_execute(char* cmdline, uint32_t* pinky_pid)
     console_line("Escribe 'help' para ver los comandos disponibles.");
 }
 
-void shell_window_execute(char* command, uint32_t* pinky_pid)
+void shell_window_execute(char* command, uint32_t* pinky_pid, int* live)
 {
     remember(command);
-    shell_execute(command, pinky_pid);
+    shell_execute(command, pinky_pid, live);
 }
 
 static int console_key(void)
@@ -386,7 +388,7 @@ void shell_run(uint32_t mbi, int start_desktop)
     for (;;) {
         if (shell_read_line(1) > 0) {
             remember(line);
-            shell_execute(line, 0);
+            shell_execute(line, 0, 0);
         }
     }
 }

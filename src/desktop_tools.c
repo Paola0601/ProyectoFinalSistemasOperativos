@@ -2,6 +2,8 @@
 #include "console.h"
 #include "desktop.h"
 #include "process.h"
+#include "frames.h"
+#include "pit.h"
 #include "ramfs.h"
 #include "ramfs_disk.h"
 #include "keyboard.h"
@@ -21,6 +23,13 @@
 
 void terminal_scroll(struct desktop_terminal* term, int rows)
 {
+    if (term->live) {
+        int next = term->live_offset - rows;
+        if (next < 0) next = 0;
+        if (next > term->live_limit) next = term->live_limit;
+        term->live_offset = next;
+        return;
+    }
     int next = (int)term->view_offset + rows;
     int limit = term->scroll_limit;
     if (next < 0) next = 0;
@@ -35,6 +44,15 @@ static int scroll_range(const struct desktop_terminal* term)
 
 void terminal_drag_scroll(struct desktop_terminal* term, int y)
 {
+    if (term->live) {
+        int travel = term->live_rail - SCROLL_THUMB;
+        if (travel <= 0) return;
+        int pos = y - term->live_top - SCROLL_THUMB / 2;
+        if (pos < 0) pos = 0;
+        if (pos > travel) pos = travel;
+        term->live_offset = (pos * term->live_limit + travel / 2) / travel;
+        return;
+    }
     int range = scroll_range(term);
     if (range <= 0) return;
     int position = y - SCROLL_TOP - SCROLL_THUMB / 2;
@@ -45,6 +63,12 @@ void terminal_drag_scroll(struct desktop_terminal* term, int y)
 
 int terminal_scrollbar(struct desktop_terminal* term, int width, int x, int y)
 {
+    if (term->live) {
+        if (!term->live_limit || x < width - SCROLL_WIDTH || y < term->live_top ||
+            y >= term->live_top + term->live_rail) return 0;
+        terminal_drag_scroll(term, y);
+        return 1;
+    }
     if (!term->scroll_limit || x < width - SCROLL_WIDTH || y < SCROLL_TOP ||
         y >= SCROLL_TOP + scroll_range(term) + SCROLL_THUMB) return 0;
     terminal_drag_scroll(term, y);
@@ -102,6 +126,16 @@ static void reset_input(struct desktop_terminal* term)
 
 void terminal_key(struct desktop_terminal* term, int key)
 {
+    if (term->live) {
+        if (key == 'q' || key == KEY_COPY) term->live = 0;
+        if (key == KEY_UP) terminal_scroll(term, 1);
+        if (key == KEY_DOWN) terminal_scroll(term, -1);
+        if (key == KEY_PAGE_UP) terminal_scroll(term, term->live_rows);
+        if (key == KEY_PAGE_DOWN) terminal_scroll(term, -term->live_rows);
+        if (key == KEY_HOME) term->live_offset = 0;
+        if (key == KEY_END) term->live_offset = term->live_limit;
+        return;
+    }
     if (term->pinky_pid && !process_pinky_waiting(term->pinky_pid)) {
         term->pinky_pid = 0;
         reset_input(term);
@@ -151,7 +185,8 @@ void terminal_key(struct desktop_terminal* term, int key)
             if (term->pinky_pid) {
                 if (!process_pinky_input(term->pinky_pid, term->input)) term->pinky_pid = 0;
             } else {
-                shell_window_execute(term->input, &term->pinky_pid);
+                term->live_offset = term->live_sample_valid = 0;
+                shell_window_execute(term->input, &term->pinky_pid, &term->live);
             }
             console_capture(0, 0, 0);
         }
@@ -218,8 +253,160 @@ int terminal_select(struct desktop_terminal* term, int width, int x, int y, int 
     return 1;
 }
 
+static void draw_number(struct surface s, int x, int y, uint32_t number);
+
+enum { LIVE_CPU_PERIOD = 50, LIVE_EXIT_WIDTH = 43 };
+
+int terminal_live_exit(struct desktop_terminal* term, int w, int x, int y)
+{
+    if (!term->live || x < w - LIVE_EXIT_WIDTH - 3 || y < 2 || y >= 16) return 0;
+    term->live = 0;
+    return 1;
+}
+
+static int live_percent(uint32_t ticks, uint32_t interval)
+{
+    if (ticks >= interval) return 100;
+    while (interval > 0xffffffffu / 100) { interval >>= 1; ticks >>= 1; }
+    return ticks * 100 / interval;
+}
+
+static int live_processes(struct desktop_terminal* term, struct process_summary* rows, int* tracked_cpu)
+{
+    uint32_t now = pit_ticks(), elapsed = now - term->live_sample_tick;
+    int sample = !term->live_sample_valid || elapsed >= LIVE_CPU_PERIOD;
+    int count = 0;
+    *tracked_cpu = -1;
+    for (size_t i = 0; i < PROCESS_SUMMARY_SLOTS; ++i) {
+        struct process_summary* p = &rows[count];
+        if (!process_summary_at(i, p)) {
+            term->live_sample[i].pid = 0;
+            continue;
+        }
+        ++count;
+        typeof(term->live_sample[0])* prev = &term->live_sample[i];
+        if (sample) {
+            prev->cpu = term->live_sample_valid && prev->pid == p->pid && p->ticks >= prev->ticks ?
+                        live_percent(p->ticks - prev->ticks, elapsed) : -1;
+            prev->pid = p->pid;
+            prev->ticks = p->ticks;
+        }
+        if (prev->pid == p->pid && prev->cpu >= 0) {
+            if (*tracked_cpu < 0) *tracked_cpu = 0;
+            *tracked_cpu += prev->cpu;
+        }
+    }
+    if (sample) {
+        term->live_sample_tick = now;
+        term->live_sample_valid = 1;
+    }
+    if (*tracked_cpu > 100) *tracked_cpu = 100;
+    return count;
+}
+
+static int live_cpu(const struct desktop_terminal* term, uint32_t pid)
+{
+    for (size_t i = 0; i < PROCESS_SUMMARY_SLOTS; ++i)
+        if (term->live_sample[i].pid == pid) return term->live_sample[i].cpu;
+    return -1;
+}
+
+static void live_draw_cpu(struct surface s, int x, int y, int value)
+{
+    if (value < 0) surface_text(s, x, y, "--", 1, DIM);
+    else draw_number(s, x, y, value);
+}
+
+static void live_compact(struct surface s, int y, const struct process_summary* row, int cpu)
+{
+    draw_number(s, 4, y, row->pid);
+    surface_text(s, 56, y, row->name, 1, TEXT);
+    surface_text(s, 113, y, row->state, 1, AQUA);
+    surface_text(s, 4, y + 10, "CPU %", 1, DIM);
+    live_draw_cpu(s, 42, y + 10, cpu);
+    surface_text(s, 91, y + 10, "RAM KiB", 1, DIM);
+    draw_number(s, 140, y + 10, row->ram_kib);
+    surface_text(s, 4, y + 20, "Total", 1, DIM);
+    draw_number(s, 36, y + 20, row->elapsed);
+    surface_text(s, 91, y + 20, "Espera", 1, DIM);
+    draw_number(s, 133, y + 20, row->input_wait);
+    surface_text(s, 4, y + 30, "CPU t", 1, DIM);
+    draw_number(s, 36, y + 30, row->ticks);
+    surface_text(s, 91, y + 30, "Turnos", 1, DIM);
+    draw_number(s, 133, y + 30, row->turns);
+}
+
+enum { LIVE_WIDE_MIN = 530 };
+static const int live_cols[] = {4, 68, 170, 229, 273, 326, 380, 438, 491};
+
+static void live_wide(struct surface s, int y, const struct process_summary* row, int cpu)
+{
+    draw_number(s, live_cols[0], y, row->pid);
+    surface_text(s, live_cols[1], y, row->name, 1, TEXT);
+    surface_text(s, live_cols[2], y, row->state, 1, AQUA);
+    live_draw_cpu(s, live_cols[3], y, cpu);
+    draw_number(s, live_cols[4], y, row->ram_kib);
+    draw_number(s, live_cols[5], y, row->ticks);
+    draw_number(s, live_cols[6], y, row->elapsed);
+    draw_number(s, live_cols[7], y, row->input_wait);
+    draw_number(s, live_cols[8], y, row->turns);
+}
+
+static void terminal_live(struct desktop_terminal* term, struct surface s)
+{
+    surface_fill(s, 0, 0, s.width, s.height, 0x0a0e14);
+    surface_text(s, 4, 5, "HTOP EN VIVO", 1, AQUA);
+    surface_fill(s, s.width - LIVE_EXIT_WIDTH - 3, 2, LIVE_EXIT_WIDTH, 14, 0x37546a);
+    surface_text(s, s.width - LIVE_EXIT_WIDTH + 3, 5, "Salir", 1, TEXT);
+
+    struct process_summary rows[PROCESS_SUMMARY_SLOTS];
+    int tracked_cpu;
+    int count = live_processes(term, rows, &tracked_cpu);
+    uint32_t available, used;
+    frames_stats(&available, &used);
+    surface_text(s, 4, 20, "RAM gestor KiB", 1, DIM);
+    draw_number(s, 4, 30, used * (FRAME_SIZE / 1024));
+    surface_text(s, 57, 30, "/", 1, DIM);
+    draw_number(s, 68, 30, (used + available) * (FRAME_SIZE / 1024));
+    surface_text(s, 4, 40, "CPU procesos %", 1, DIM);
+    live_draw_cpu(s, 99, 40, tracked_cpu);
+
+    int wide = s.width >= LIVE_WIDE_MIN;
+    if (wide) {
+        static const char* const titles[] = {
+            "PID", "Programa", "Estado", "CPU%", "RAM KiB", "CPU t", "Total", "Espera", "Turnos"
+        };
+        surface_fill(s, 0, 52, s.width, 13, 0x253645);
+        for (unsigned i = 0; i < sizeof(titles) / sizeof(*titles); ++i)
+            surface_text(s, live_cols[i], 55, titles[i], 1, AQUA);
+    }
+    int top = wide ? 68 : 53, row_height = wide ? 12 : 40;
+    term->live_top = top;
+    term->live_rail = s.height - 14 - top;
+    term->live_rows = term->live_rail / row_height;
+    term->live_limit = count > term->live_rows ? count - term->live_rows : 0;
+    terminal_scroll(term, 0);
+    for (int i = 0; i < term->live_rows && term->live_offset + i < count; ++i) {
+        const struct process_summary* row = &rows[term->live_offset + i];
+        int y = top + i * row_height;
+        if (i % 2 == 0) surface_fill(s, 0, y - 1, s.width - SCROLL_WIDTH, row_height, 0x121f29);
+        if (wide) live_wide(s, y, row, live_cpu(term, row->pid));
+        else live_compact(s, y, row, live_cpu(term, row->pid));
+    }
+    if (!count) surface_text(s, 4, top, "Sin procesos", 1, DIM);
+    if (term->live_limit && term->live_rail > SCROLL_THUMB) {
+        int x = s.width - SCROLL_WIDTH;
+        int y = top + (term->live_rail - SCROLL_THUMB) * term->live_offset / term->live_limit;
+        surface_fill(s, x, top, SCROLL_WIDTH, term->live_rail, 0x253645);
+        surface_fill(s, x + 1, y, SCROLL_WIDTH - 1, SCROLL_THUMB, AQUA);
+    }
+    surface_text(s, 4, s.height - 10, wide ? "Tiempos en ticks de PIT   |   RePag/AvPag desplaza" :
+                 "Esc/q/Ctrl+C sale", 1, DIM);
+}
+
 void terminal_draw(struct desktop_terminal* term, struct surface surface)
 {
+    if (term->live) { terminal_live(term, surface); return; }
     surface_fill(surface, 0, 0, surface.width, surface.height, 0x0a0e14);
     unsigned columns = (surface.width - 2 * TERM_PADDING - SCROLL_WIDTH) / TERM_CELL_WIDTH;
     unsigned page = (surface.height - 16) / TERM_CELL_HEIGHT;

@@ -482,8 +482,10 @@ static void body_click(int slot, struct rect area, int x, int y)
     struct rect body = content_rect(slot, area);
     if (!in_rect(x, y, body.x, body.y, body.width, body.height)) return;
     if (app->kind == APP_TERM) {
+        if (terminal_live_exit(&app->terminal, body.width, x - body.x, y - body.y)) return;
         if (terminal_scrollbar(&app->terminal, body.width, x - body.x, y - body.y)) scrolling = slot;
-        else if (terminal_select(&app->terminal, body.width, x - body.x, y - body.y, 1)) selecting = slot;
+        else if (!app->terminal.live &&
+                 terminal_select(&app->terminal, body.width, x - body.x, y - body.y, 1)) selecting = slot;
         return;
     }
     if (app->kind == APP_WEB) {
@@ -664,6 +666,11 @@ static void desktop_run(enum app_kind initial)
                 continue;
             }
             if (key == 27) {
+                if (focus >= 0 && windows[order[focus]].app.kind == APP_TERM &&
+                    windows[order[focus]].app.terminal.live) {
+                    windows[order[focus]].app.terminal.live = 0;
+                    continue;
+                }
                 struct desktop_app* focused = focus >= 0 ? &windows[order[focus]].app : 0;
                 if (focused && focused->kind == APP_WEB && web_escape()) continue;
                 if (focused && focused->kind == APP_FILES && focused->browser.mode != BROWSE) {
