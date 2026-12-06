@@ -14,7 +14,8 @@ KERNEL  := $(BUILD)/kernel.elf
 ISO     := $(BUILD)/miniOS.iso
 RAMFS_IMAGE ?= .minios-data.img
 RAMFS_LAYOUT ?= v1
-QEMU_NET ?= -nic none
+QEMU_NET ?= -netdev user,id=lab -device ne2k_pci,netdev=lab
+QEMU_CONSOLE := -fw_cfg name=opt/minios/console,string=1
 TFTP_DIR ?= laboratorio-tftp
 QEMU_DISPLAY ?= gtk,zoom-to-fit=on,show-cursor=on
 RAMFS_DRIVE = -drive "file=$(RAMFS_IMAGE),format=raw,if=ide,index=1,werror=report" -boot order=d
@@ -37,6 +38,9 @@ OBJECTS     := $(patsubst $(SRC)/%.c,$(BUILD)/%.o,$(C_SOURCES)) \
                $(patsubst $(SRC)/%.cpp,$(BUILD)/%.o,$(CXX_SOURCES)) \
                $(patsubst $(SRC)/%.S,$(BUILD)/%.o,$(ASM_SOURCES)) \
                $(BUILD)/usuario_blob.o
+
+FREEDOOM ?= 1
+DOOM_ASSETS ?= $(abspath $(BUILD)/externos)
 
 ifeq ($(FREEDOOM),1)
 override CPPFLAGS += -DMINIOS_DOOM
@@ -74,24 +78,24 @@ endif
 
 all: $(ISO)
 
-$(BUILD)/%.o: $(SRC)/%.c Makefile | $(BUILD)
+$(BUILD)/%.o: $(SRC)/%.c Makefile $(BUILD)/.freedoom-profile | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
-$(BUILD)/%.o: $(SRC)/%.cpp Makefile | $(BUILD)
+$(BUILD)/%.o: $(SRC)/%.cpp Makefile $(BUILD)/.freedoom-profile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 
-$(BUILD)/%.o: $(SRC)/%.S Makefile | $(BUILD)
+$(BUILD)/%.o: $(SRC)/%.S Makefile $(BUILD)/.freedoom-profile | $(BUILD)
 	$(CC) $(CPPFLAGS) $(ASFLAGS) $(DEPFLAGS) -c $< -o $@
 
 ifeq ($(FREEDOOM),1)
-$(BUILD)/doom_engine.o: platform/doom/engine.c $(DOOM_HEADER) Makefile | $(BUILD)
+$(BUILD)/doom_engine.o: platform/doom/engine.c $(DOOM_HEADER) Makefile $(BUILD)/.freedoom-profile | $(BUILD)
 	$(CC) $(filter-out -mgeneral-regs-only -Wall -Wextra,$(CFLAGS)) -mfpmath=387 -mno-sse -fwrapv -fno-strict-aliasing -isystem "$(DOOM_ASSETS)" -c $< -o $@
 
-$(BUILD)/doom_platform.o: platform/doom/minios.c $(DOOM_HEADER) Makefile | $(BUILD)
+$(BUILD)/doom_platform.o: platform/doom/minios.c $(DOOM_HEADER) Makefile $(BUILD)/.freedoom-profile | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -isystem "$(DOOM_ASSETS)" -c $< -o $@
 endif
 
-$(BUILD)/usuario_programa.o: programas/usuario.S Makefile | $(BUILD)
+$(BUILD)/usuario_programa.o: programas/usuario.S Makefile $(BUILD)/.freedoom-profile | $(BUILD)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
 $(BUILD)/usuario.elf: $(BUILD)/usuario_programa.o programas/usuario.ld
@@ -101,31 +105,31 @@ $(BUILD)/usuario_blob.o: $(BUILD)/usuario.elf
 	cd "$(BUILD)" && $(OBJCOPY) -I binary -O elf32-i386 -B i386 \
 		--rename-section .data=.rodata,alloc,load,readonly,data,contents usuario.elf usuario_blob.o
 
-$(BUILD)/task_context_demo.o: tests/task_context_demo.cpp Makefile | $(BUILD)
+$(BUILD)/task_context_demo.o: tests/task_context_demo.cpp Makefile $(BUILD)/.freedoom-profile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 
-$(BUILD)/task_context_registers.o: tests/task_context_registers.S Makefile | $(BUILD)
+$(BUILD)/task_context_registers.o: tests/task_context_registers.S Makefile $(BUILD)/.freedoom-profile | $(BUILD)
 	$(CC) $(ASFLAGS) $(DEPFLAGS) -c $< -o $@
 
-$(BUILD)/scheduler_checks.o: tests/scheduler_checks.cpp Makefile | $(BUILD)
+$(BUILD)/scheduler_checks.o: tests/scheduler_checks.cpp Makefile $(BUILD)/.freedoom-profile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 
-$(BUILD)/scheduler_registers.o: tests/scheduler_registers.S Makefile | $(BUILD)
+$(BUILD)/scheduler_registers.o: tests/scheduler_registers.S Makefile $(BUILD)/.freedoom-profile | $(BUILD)
 	$(CC) $(ASFLAGS) $(DEPFLAGS) -c $< -o $@
 
-$(BUILD)/scheduler_memory.o: tests/scheduler_memory.cpp Makefile | $(BUILD)
+$(BUILD)/scheduler_memory.o: tests/scheduler_memory.cpp Makefile $(BUILD)/.freedoom-profile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 
-$(BUILD)/blocking_checks.o: tests/blocking_checks.cpp Makefile | $(BUILD)
+$(BUILD)/blocking_checks.o: tests/blocking_checks.cpp Makefile $(BUILD)/.freedoom-profile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 
-$(BUILD)/semaphore_checks.o: tests/semaphore_checks.cpp Makefile | $(BUILD)
+$(BUILD)/semaphore_checks.o: tests/semaphore_checks.cpp Makefile $(BUILD)/.freedoom-profile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 
-$(BUILD)/deadlock_checks.o: tests/deadlock_checks.cpp Makefile | $(BUILD)
+$(BUILD)/deadlock_checks.o: tests/deadlock_checks.cpp Makefile $(BUILD)/.freedoom-profile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 
-$(BUILD)/process_checks.o: tests/process_checks.cpp Makefile | $(BUILD)
+$(BUILD)/process_checks.o: tests/process_checks.cpp Makefile $(BUILD)/.freedoom-profile | $(BUILD)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 
 $(KERNEL): $(OBJECTS) linker.ld | $(BUILD)
@@ -135,33 +139,33 @@ $(KERNEL): $(OBJECTS) linker.ld | $(BUILD)
 iso: $(ISO)
 
 exception-int3:
-	$(MAKE) BUILD=$(BUILD)/int3 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_INT3" iso
+	$(MAKE) FREEDOOM=0 BUILD=$(BUILD)/int3 CPPFLAGS="$(filter-out -DMINIOS_DOOM,$(CPPFLAGS)) -DMINIOS_TEXT_BOOT -DMINIOS_TEST_INT3" iso
 
 exception-ud2:
-	$(MAKE) BUILD=$(BUILD)/ud2 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_UD2" iso
+	$(MAKE) FREEDOOM=0 BUILD=$(BUILD)/ud2 CPPFLAGS="$(filter-out -DMINIOS_DOOM,$(CPPFLAGS)) -DMINIOS_TEXT_BOOT -DMINIOS_TEST_UD2" iso
 
 test-contexto:
-	$(MAKE) BUILD=$(BUILD)/contexto TASK_CONTEXT_DEMO=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_TASK_CONTEXT" iso
+	$(MAKE) FREEDOOM=0 BUILD=$(BUILD)/contexto TASK_CONTEXT_DEMO=1 CPPFLAGS="$(filter-out -DMINIOS_DOOM,$(CPPFLAGS)) -DMINIOS_TEXT_BOOT -DMINIOS_TEST_TASK_CONTEXT" iso
 	$(PYTHON) tests/qemu_task_context.py "$(QEMU)" "$(BUILD)/contexto/miniOS.iso"
 
 test-scheduler:
-	$(MAKE) BUILD=$(BUILD)/scheduler SCHEDULER_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_SCHEDULER" iso
+	$(MAKE) FREEDOOM=0 BUILD=$(BUILD)/scheduler SCHEDULER_TEST=1 CPPFLAGS="$(filter-out -DMINIOS_DOOM,$(CPPFLAGS)) -DMINIOS_TEXT_BOOT -DMINIOS_TEST_SCHEDULER" iso
 	$(PYTHON) tests/qemu_scheduler.py "$(QEMU)" "$(BUILD)/scheduler/miniOS.iso"
 
 test-bloqueo:
-	$(MAKE) BUILD=$(BUILD)/bloqueo BLOCKING_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_BLOCKING" iso
+	$(MAKE) FREEDOOM=0 BUILD=$(BUILD)/bloqueo BLOCKING_TEST=1 CPPFLAGS="$(filter-out -DMINIOS_DOOM,$(CPPFLAGS)) -DMINIOS_TEXT_BOOT -DMINIOS_TEST_BLOCKING" iso
 	$(PYTHON) tests/qemu_blocking.py "$(QEMU)" "$(BUILD)/bloqueo/miniOS.iso"
 
 test-sincronizacion:
-	$(MAKE) BUILD=$(BUILD)/sincronizacion SYNC_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_SYNC" iso
+	$(MAKE) FREEDOOM=0 BUILD=$(BUILD)/sincronizacion SYNC_TEST=1 CPPFLAGS="$(filter-out -DMINIOS_DOOM,$(CPPFLAGS)) -DMINIOS_TEXT_BOOT -DMINIOS_TEST_SYNC" iso
 	$(PYTHON) tests/qemu_sync_experiment.py "$(QEMU)" "$(BUILD)/sincronizacion/miniOS.iso" 128M --check-semaphore
 
 test-deadlocks:
-	$(MAKE) BUILD=$(BUILD)/deadlocks DEADLOCK_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_DEADLOCK" iso
+	$(MAKE) FREEDOOM=0 BUILD=$(BUILD)/deadlocks DEADLOCK_TEST=1 CPPFLAGS="$(filter-out -DMINIOS_DOOM,$(CPPFLAGS)) -DMINIOS_TEXT_BOOT -DMINIOS_TEST_DEADLOCK" iso
 	$(PYTHON) tests/qemu_deadlocks.py "$(QEMU)" "$(BUILD)/deadlocks/miniOS.iso"
 
 test-procesos:
-	$(MAKE) BUILD=$(BUILD)/procesos PROCESS_TEST=1 CPPFLAGS="$(CPPFLAGS) -DMINIOS_TEST_PROCESSES" iso
+	$(MAKE) FREEDOOM=0 BUILD=$(BUILD)/procesos PROCESS_TEST=1 CPPFLAGS="$(filter-out -DMINIOS_DOOM,$(CPPFLAGS)) -DMINIOS_TEXT_BOOT -DMINIOS_TEST_PROCESSES" iso
 	$(PYTHON) tests/qemu_processes.py "$(QEMU)" "$(BUILD)/procesos/miniOS.iso" 128M --check-process
 
 $(ISO): $(KERNEL) boot/grub/grub.cfg $(DOOM_WAD) $(DOOM_NOTICES)
@@ -184,7 +188,6 @@ run: $(ISO) ramfs-image
 	$(QEMU) $(RAMFS_DRIVE) -accel tcg -cdrom $(ISO) -m 128M -machine pc,vmport=on -rtc base=localtime $(QEMU_NET) -display $(QEMU_DISPLAY)
 
 .PHONY: run-fullscreen run-tftp run-net
-run-net: QEMU_NET = -netdev user,id=lab -device ne2k_pci,netdev=lab
 run-net: run
 run-tftp: QEMU_NET = -netdev "user,id=lab,restrict=on,tftp=$(TFTP_DIR)" -device ne2k_pci,netdev=lab
 run-tftp: run
@@ -193,7 +196,7 @@ run-fullscreen: QEMU_DISPLAY=gtk,zoom-to-fit=on,show-cursor=on,full-screen=on
 run-fullscreen: run
 
 run-nox: $(ISO) ramfs-image
-	$(QEMU) $(RAMFS_DRIVE) -cdrom $(ISO) -m 128M -rtc base=localtime $(QEMU_NET) -display none -serial stdio
+	$(QEMU) $(RAMFS_DRIVE) -cdrom $(ISO) -m 128M -rtc base=localtime $(QEMU_NET) $(QEMU_CONSOLE) -display none -serial stdio
 
 clean:
 	rm -rf $(BUILD)
@@ -221,24 +224,27 @@ test-session: $(ISO)
 test-tftp: $(ISO)
 	$(PYTHON) tests/qemu_tftp.py "$(QEMU)" "$(ISO)"
 
-DOOM_CACHE := $(abspath $(BUILD)/externos)
-.PHONY: run-doom test-doom doom-assets doom-check
-doom-assets:
-	$(PYTHON) tools/prepare_freedoom.py "$(DOOM_CACHE)"
+# El arranque y la prueba de Freedoom usan la misma ISO de la entrega.
+.PHONY: run-doom test-doom doom-assets force-profile
+run-doom: run
 
-run-doom: doom-assets
-	$(MAKE) BUILD="$(BUILD)/doom" FREEDOOM=1 DOOM_ASSETS="$(DOOM_CACHE)" run
+$(DOOM_ASSETS)/PureDOOM.h $(DOOM_ASSETS)/PureDOOM-LICENSE.txt $(DOOM_ASSETS)/freedoom2.wad $(DOOM_ASSETS)/freedoom-COPYING.txt &: tools/prepare_freedoom.py
+	$(PYTHON) tools/prepare_freedoom.py "$(DOOM_ASSETS)"
+	touch "$(DOOM_ASSETS)/PureDOOM.h" "$(DOOM_ASSETS)/PureDOOM-LICENSE.txt" "$(DOOM_ASSETS)/freedoom2.wad" "$(DOOM_ASSETS)/freedoom-COPYING.txt"
 
-test-doom: doom-assets
-	$(MAKE) BUILD="$(BUILD)/doom" FREEDOOM=1 DOOM_ASSETS="$(DOOM_CACHE)" doom-check
+doom-assets: $(DOOM_ASSETS)/PureDOOM.h $(DOOM_ASSETS)/PureDOOM-LICENSE.txt $(DOOM_ASSETS)/freedoom2.wad $(DOOM_ASSETS)/freedoom-COPYING.txt
 
-doom-check: $(ISO)
+$(BUILD)/.freedoom-profile: force-profile | $(BUILD)
+	@printf '%s\n' '$(FREEDOOM) $(DOOM_ASSETS)' > "$@.tmp"
+	@cmp -s "$@.tmp" "$@" || cp "$@.tmp" "$@"
+	@rm -f "$@.tmp"
+
+test-doom: $(ISO)
 	$(PYTHON) tests/qemu_doom.py "$(QEMU)" "$(ISO)"
-
 
 .PHONY: test-entrega test-api
 test-entrega: test-api test-contexto test-scheduler test-bloqueo test-sincronizacion \
-             test-deadlocks test-procesos test-gui test-storage test-session test-tftp test-move test-net test-user test-volume test-web
+             test-deadlocks test-procesos test-gui test-storage test-session test-tftp test-move test-net test-user test-volume test-web test-doom
 	grub-file --is-x86-multiboot2 "$(KERNEL)"
 	@echo "PASS entrega: kernel Multiboot2 y pruebas de QEMU"
 

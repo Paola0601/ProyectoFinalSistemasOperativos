@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix="minios-irq-") as directory:
     endpoint = folder / "qmp"
     with subprocess.Popen([
         "qemu-system-i386", "-accel", "tcg", "-cdrom", str(root / "build/miniOS.iso"),
-        "-m", "128M", "-display", "none", "-serial", "file:" + str(serial),
+        "-m", "128M", "-fw_cfg", "name=opt/minios/console,string=1", "-display", "none", "-serial", "file:" + str(serial),
         "-qmp", "unix:" + str(endpoint) + ",server=on,wait=off", "-no-reboot"
     ]) as vm:
         try:

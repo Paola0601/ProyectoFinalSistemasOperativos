@@ -279,7 +279,7 @@ static int shell_read_line(void)
     }
 }
 
-void shell_run(uint32_t mbi)
+void shell_run(uint32_t mbi, int start_desktop)
 {
     boot_mbi = mbi;
     static const struct shell_command builtins[] = {
@@ -312,6 +312,8 @@ void shell_run(uint32_t mbi)
     }
     keyboard_init();
 
+    console_clear();
+    if (start_desktop) desktop_command("");
     console_clear();
     console_color(VGA_LIGHT_CYAN, VGA_BLACK);
     console_line("miniOS v" MINIOS_VERSION);

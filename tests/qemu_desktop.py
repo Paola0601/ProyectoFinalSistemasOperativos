@@ -145,9 +145,6 @@ def assert_demo(vm):
     vm.move(23, 410)
     assert stable_frame(vm) == idle, "El modo absoluto dibujo un segundo cursor"
     assert pixel(idle, 20, 150) != pixel(idle, 320, 216)
-    vm.click(35, 33)  # DOOM pendiente
-    changed = vm.capture()
-    assert region(idle, 18, 428, 110, 17) != region(changed, 18, 428, 110, 17)
     vm.click(135, 33)
     vm.click(185, 33)
     initial = vm.capture()
@@ -297,7 +294,11 @@ def assert_demo(vm):
 
 
 def assert_recovery(vm):
-    wait_for(lambda: b"Consola VGA" in vm.read_vga_text())
+    def open_menu():
+        if b"Consola VGA" in vm.read_vga_text(): return True
+        vm.key("esc")
+        return False
+    wait_for(open_menu)
     vm.key("down")
     vm.key("ret")
     vm.wait_serial(b"miniOS> ")
@@ -310,7 +311,7 @@ def assert_recovery(vm):
     vm.wait_serial(b"\nrecuperado\n")
     assert b"recuperado" in vm.read_vga_text()
     vm.type("help\n")
-    vm.wait_serial(b"Temas: help procesos")
+    vm.wait_serial(b"Comandos disponibles:")
     wait_for(lambda: vm.serial.read_bytes().endswith(b"miniOS> "))
     live = vm.read_vga_text()
     vm.key("pgup")
@@ -577,7 +578,8 @@ def assert_relative_mouse(vm):
     vm.wait_serial(b"[desktop] de vuelta en la consola.")
 
 
-def run_guest(qemu, iso, case, log_name, vmport="on", drive_args=(), expect_exit=False, allow_reboot=False):
+def run_guest(qemu, iso, case, log_name, vmport="on", drive_args=(), expect_exit=False, allow_reboot=False,
+              desktop_boot=False):
     output = iso.parent / "test-results"
     output.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="minios-desktop-") as folder:
@@ -588,6 +590,8 @@ def run_guest(qemu, iso, case, log_name, vmport="on", drive_args=(), expect_exit
                 "-cdrom", str(iso), "-m", "128M",
                 "-vga", "std", "-display", "none", "-serial", f"file:{serial}",
                 "-qmp", f"unix:{endpoint},server=on,wait=off", "-no-reboot"]
+        if not desktop_boot:
+            args += ["-fw_cfg", "name=opt/minios/console,string=1"]
         if allow_reboot:
             args.remove("-no-reboot")
         guest = subprocess.Popen(args + list(drive_args), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)

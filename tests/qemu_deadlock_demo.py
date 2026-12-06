@@ -21,7 +21,7 @@ def main(qemu, iso, memory="128M"):
         endpoint = folder / "qmp"
         serial.touch()
         with subprocess.Popen([
-            qemu, "-accel", "tcg", "-cdrom", str(iso), "-m", memory, "-display", "none",
+            qemu, "-accel", "tcg", "-cdrom", str(iso), "-m", memory, "-fw_cfg", "name=opt/minios/console,string=1", "-display", "none",
             "-serial", f"file:{serial}", "-qmp", f"unix:{endpoint},server=on,wait=off", "-no-reboot"
         ], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as guest:
             try:

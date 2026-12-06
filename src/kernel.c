@@ -21,6 +21,7 @@
 #include "framebuffer.h"
 #include "minios_doom.h"
 #include "usermode.h"
+#include "boot_options.h"
 
 #define MULTIBOOT2_BOOTLOADER_MAGIC 0x36D76289u
 
@@ -148,5 +149,9 @@ void kmain(uint32_t magic, uint32_t mbi)
 #elif defined(MINIOS_TEST_PROCESSES)
     process_selftest();
 #endif
-    shell_run(mbi);
+#ifdef MINIOS_TEXT_BOOT
+    shell_run(mbi, 0);
+#else
+    shell_run(mbi, fb_ready() && !boot_console_requested());
+#endif
 }
