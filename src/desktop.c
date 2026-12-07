@@ -48,7 +48,8 @@ static const struct launcher icons[] = {
     {"TERM2", "Terminal 2", APP_TERM, 435, 23, 0},
     {"NAVEGADOR", "Navegador", APP_WEB, 510, 23, 0},
     {"FILE2.TXT", "FILE2.TXT", APP_EDITOR, 41, 66, 1},
-    {"FILE.TXT", "FILE.TXT", APP_EDITOR, 97, 66, 1}
+    {"FILE.TXT", "FILE.TXT", APP_EDITOR, 97, 66, 1},
+    {"Comandos", "COMANDOS.TXT", APP_EDITOR, 155, 66, 1}
 };
 
 static struct window windows[MAX_WINDOWS];
@@ -598,12 +599,23 @@ static void scroll_under_mouse(struct mouse_state mouse)
 static void seed_files(void)
 {
     static int seeded;
-    if (seeded || ramfs_disk_restored()) return;
+    if (seeded) return;
     seeded = 1;
-    static const char first[] = "Bienvenida al miniOS!\nEdita este archivo.\n";
-    static const char second[] = "Archivos virtuales en RAM.\nCtrl+S para guardar.\n";
-    if (ramfs_create("FILE.TXT") == RAMFS_OK) ramfs_write("FILE.TXT", first, sizeof(first) - 1);
-    if (ramfs_create("FILE2.TXT") == RAMFS_OK) ramfs_write("FILE2.TXT", second, sizeof(second) - 1);
+    if (!ramfs_disk_restored()) {
+        static const char first[] = "Bienvenida al miniOS!\nEdita este archivo.\n";
+        static const char second[] = "Archivos virtuales en RAM.\nCtrl+S para guardar.\n";
+        if (ramfs_create("FILE.TXT") == RAMFS_OK) ramfs_write("FILE.TXT", first, sizeof(first) - 1);
+        if (ramfs_create("FILE2.TXT") == RAMFS_OK) ramfs_write("FILE2.TXT", second, sizeof(second) - 1);
+    }
+    static const char demo[] =
+        "help archivos\nmkdir prueba\ncd prueba\npwd\ntouch pao.txt\n"
+        "write pao.txt hola\ncat pao.txt\ncd /\n"
+        "touch demo.pky\nwrite demo.pky leer a; leer b; comparar a b\n"
+        "run pinky demo.pky\nTERM2:\nhtop live\n"
+        "Navegador:\nhttp://10.0.2.2:8080/fips/index.html";
+    _Static_assert(sizeof(demo) - 1 <= RAMFS_V1_DATA_MAX, "La nota debe caber en v1");
+    if (ramfs_create("COMANDOS.TXT") == RAMFS_OK)
+        ramfs_write("COMANDOS.TXT", demo, sizeof(demo) - 1);
 }
 
 static void launch_game(enum app_kind kind)

@@ -40,8 +40,9 @@ def reopened(vm):
     assert any(bytes((231, 232, 223)) in row for row in region(frame, 240, 208, 120, 20))
     vm.key("esc")
     vm.wait_serial(b"[desktop] de vuelta en la consola.")
-    # Un volumen restaurado tiene una sola entrada: la descarga guardada.
-    for i in range(15):
+    # La descarga persistida y COMANDOS.TXT ocupan dos entradas.
+    command(vm, "cat COMANDOS.TXT", b"htop live")
+    for i in range(14):
         command(vm, f"touch item{i}", b"\nOK\n")
     command(vm, "descargar otra.txt", b"RAMFS lleno")
     command(vm, "cat nota.txt", NOTE.encode())

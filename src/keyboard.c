@@ -112,8 +112,8 @@ void keyboard_on_irq(void)
         if (sc == 0x50) enqueue(shift_pressed ? KEY_SCROLL_DOWN : KEY_DOWN);
         if (sc == 0x49) enqueue(KEY_PAGE_UP);
         if (sc == 0x51) enqueue(KEY_PAGE_DOWN);
-        if (sc == 0x4F) enqueue(KEY_END);
-        if (sc == 0x47) enqueue(KEY_HOME);
+        if (sc == 0x4F) enqueue(desktop_keys && shift_pressed ? KEY_SELECT_END : KEY_END);
+        if (sc == 0x47) enqueue(desktop_keys && shift_pressed ? KEY_SELECT_HOME : KEY_HOME);
         {
             switch (sc) {
             case 0x4B: enqueue(shift_pressed ? KEY_SELECT_LEFT : KEY_LEFT); break;

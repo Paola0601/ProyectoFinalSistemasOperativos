@@ -213,7 +213,7 @@ def assert_demo(vm):
 
     vm.click(285, 33)
     assert pixel(vm.capture(), 31, 126) == BLUE
-    vm.click(53, 179)  # Tercer archivo: pract.txt, creado en TERM.
+    vm.click(53, 190)  # Cuarto archivo: pract.txt, creado en TERM.
     assert pixel(vm.capture(), 236, 192) == BLUE
     vm.type("listo")
     vm.key("ctrl-s")

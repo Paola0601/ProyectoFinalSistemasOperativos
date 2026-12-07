@@ -84,6 +84,12 @@ enum text_result text_edit_key(struct text_edit* edit, char* data, unsigned limi
     case KEY_HOME: case KEY_END:
         edit->anchor = edit->cursor = key == KEY_HOME ? 0 : edit->length;
         return TEXT_HANDLED;
+    case KEY_SELECT_HOME:
+        while (edit->cursor && data[edit->cursor - 1] != '\n') --edit->cursor;
+        return TEXT_HANDLED;
+    case KEY_SELECT_END:
+        while (edit->cursor < edit->length && data[edit->cursor] != '\n') ++edit->cursor;
+        return TEXT_HANDLED;
     case KEY_SELECT_ALL:
         text_edit_select_all(edit);
         return TEXT_HANDLED;

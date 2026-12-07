@@ -85,8 +85,8 @@ def full_ramfs(vm):
     command(vm, "append limite d", b"capacidad insuficiente")
     command(vm, "cat limite", b"\n" + b"a" * 100 + b"b" * 100 + b"c" * 56 + b"\n")
     command(vm, "rm limite", b"\nOK\n")
-    # El volumen tiene 2 notas en la raiz. Recuperar espacios antes de llenarlo.
-    for name in ("FILE.TXT", "FILE2.TXT"):
+    # Recuperar los espacios que ocupan las notas iniciales.
+    for name in ("FILE.TXT", "FILE2.TXT", "COMANDOS.TXT"):
         command(vm, "rm " + name, b"\nOK\n")
     for i in range(16):
         command(vm, f"touch item{i}", b"\nOK\n")
