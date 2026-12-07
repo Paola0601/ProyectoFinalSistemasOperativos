@@ -127,7 +127,7 @@ void kill(const char* args)
        info.pcb.state!=tasks::ProcessState::Killed) (void)processes::start(false);
     console_line("Terminacion solicitada; consulta ps o wait PID.");
 }
-void wait(const char* args)
+void wait_result(const char* args, bool in_window)
 {
     uint32_t pid;
     if(!pid_arg(args,pid)) {console_line("Uso: wait PID");return;}
@@ -135,6 +135,7 @@ void wait(const char* args)
     int result=processes::inspect(pid,info);
     if(result!=processes::OK) {report(result);return;}
     if(info.pcb.state!=tasks::ProcessState::Exited && info.pcb.state!=tasks::ProcessState::Killed) {
+        if (in_window) { console_line("El proceso sigue activo. Consulta htop live."); return; }
         result=processes::start(false);
         if(result<0) {report(result);return;}
         (void)processes::inspect(pid,info);
@@ -144,6 +145,7 @@ void wait(const char* args)
         console_putc('\n');
     } else console_line("El proceso sigue bloqueado: necesita un mensaje o kill.");
 }
+void wait(const char* args) { wait_result(args, false); }
 void ipc(const char* args)
 {
     char operation[16],data[16];
@@ -174,12 +176,17 @@ extern "C" void process_background_run(const char* args)
     number(pid); console_putc('\n');
 }
 
-extern "C" void process_background_kill(const char* args)
+extern "C" void process_window_kill(const char* args)
 {
     uint32_t pid;
     if (!pid_arg(args, pid)) { console_line("Uso: kill PID"); return; }
-    report(processes::terminate_background(pid));
+    int result = processes::terminate_from_window(pid);
+    if (result == processes::NOT_FOUND) { console_line("ERROR: PID inexistente"); return; }
+    if (result == processes::BUSY) { console_line("ERROR: el grupo requiere la Consola"); return; }
+    report(result);
 }
+
+extern "C" void process_window_wait(const char* args) { wait_result(args, true); }
 
 extern "C" int process_commands_init(void)
 {

@@ -311,10 +311,13 @@ void step_background()
     }
 }
 
-int terminate_background(uint32_t pid)
+int terminate_from_window(uint32_t pid)
 {
     Record* r = find(pid);
-    if (!r || (r->native_step != background_count && r->native_step != pinky_native)) return NOT_FOUND;
+    if (!r) return NOT_FOUND;
+    if (ended(*r)) return CLOSED;
+    // TERM no ejecuta un grupo del planificador mientras dibuja el escritorio.
+    if (r->admitted && !r->native_step) return BUSY;
     return terminate(pid);
 }
 
@@ -457,6 +460,13 @@ extern "C" int process_native_turn(uint32_t pid)
 {
     return processes::native_turn(pid);
 }
+extern "C" int process_native_alive(uint32_t pid)
+{
+    const auto* record = processes::detail::find(pid);
+    return record && record->native_step &&
+           record->pcb.state != tasks::ProcessState::Exited &&
+           record->pcb.state != tasks::ProcessState::Killed;
+}
 extern "C" void process_native_close(uint32_t pid)
 {
     processes::native_close(pid);
@@ -526,5 +536,5 @@ extern "C" int process_pinky_input(uint32_t pid, const char* value)
 
 extern "C" void process_pinky_cancel(uint32_t pid)
 {
-    if (pid) (void)processes::terminate_background(pid);
+    if (process_pinky_waiting(pid)) (void)processes::terminate(pid);
 }

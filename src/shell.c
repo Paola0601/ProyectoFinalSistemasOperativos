@@ -118,7 +118,7 @@ static void cmd_meminfo(const char* arg)
 static const char* const window_commands[] = {
     "echo", "clear", "info", "history", "pwd", "cd", "cp", "ls", "mkdir", "touch", "write", "append", "cat", "mv", "rm",
     "fsinfo", "diskinfo", "syncfs", "descargar", "httpget", "netinfo", "resolve", "shutdown", "reboot",
-    "reloj", "config", "devices", "dmesg", "usbcat", "ps", "htop", "apps", "spawn", "ticks", "framesinfo", "paginginfo"
+    "reloj", "config", "devices", "dmesg", "usbcat", "ps", "htop", "apps", "spawn", "wait", "ticks", "framesinfo", "paginginfo"
 };
 static const char* const files_commands[] = {
     "pwd", "cd", "cp", "ls", "mkdir", "touch", "write", "append", "cat", "usbcat", "mv", "rm", "fsinfo", "diskinfo", "syncfs", "edit"
@@ -174,7 +174,10 @@ static void show_help(const char* arg, int in_window)
             const char* help = entry->help;
             if (in_window && !strcmp(entry->name, "start")) help = "start snake|brick|flap abre un juego";
             if (in_window && !strcmp(entry->name, "run")) help = "run counter N | run pinky archivo.pky";
-            if (in_window && !strcmp(entry->name, "htop")) help = "htop consulta | htop live actualiza";
+            if (in_window && !strcmp(entry->name, "htop")) help = "htop resume; htop live actualiza (q para salir)";
+            if (in_window && !strcmp(entry->name, "spawn")) help = "prepara un proceso; start sin argumentos se usa en Consola";
+            if (in_window && !strcmp(entry->name, "kill")) help = "termina un proceso por PID: kill PID";
+            if (in_window && !strcmp(entry->name, "wait")) help = "consulta la salida del proceso: wait PID";
             console_write("  ");
             console_write(entry->name);
             console_write(" - ");
@@ -229,7 +232,8 @@ static void shell_execute(char* cmdline, uint32_t* pinky_pid, int* live)
     }
     if (in_window && !strcmp(cmd, "htop") && !strcmp(arg, "live")) { *live = 1; return; }
     if (in_window && !strcmp(cmd, "run")) { process_background_run(arg); return; }
-    if (in_window && !strcmp(cmd, "kill")) { process_background_kill(arg); return; }
+    if (in_window && !strcmp(cmd, "kill")) { process_window_kill(arg); return; }
+    if (in_window && !strcmp(cmd, "wait")) { process_window_wait(arg); return; }
     if (in_window && !strcmp(cmd, "help")) { show_help(arg, 1); return; }
     if (in_window && (!available_in_window(cmd) ||
         (!strcmp(cmd, "start") && !desktop_game_name(arg)))) {

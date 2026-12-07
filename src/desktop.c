@@ -388,6 +388,23 @@ static void raise_window(int position)
     order[count - 1] = item;
 }
 
+static void close_window(int position)
+{
+    int slot = order[position];
+    struct window* w = &windows[slot];
+    if (w->app.dirty) status = "Borrador descartado";
+    if (w->pid) process_native_close(w->pid);
+    if (w->app.kind == APP_TERM) process_pinky_cancel(w->app.terminal.pinky_pid);
+    if (w->app.kind == APP_WEB) web_close();
+    if (moving == slot) moving = -1;
+    if (selecting == slot) selecting = -1;
+    if (scrolling == slot) scrolling = -1;
+    if (fullscreen == slot) fullscreen = -1;
+    w->used = 0;
+    for (int i = position; i < count - 1; i++) order[i] = order[i + 1];
+    count--;
+}
+
 static void open_window_instance(enum app_kind kind, const char* title, int new_instance)
 {
     int instances = 0;
@@ -539,12 +556,7 @@ static int click(int x, int y)
         if (y < area.y + TITLE_H) {
             int from_right = area.x + area.width - x;
             if (from_right <= 16) {
-                if (w->app.dirty) status = "Borrador descartado";
-                if (w->pid) process_native_close(w->pid);
-                if (w->app.kind == APP_TERM) process_pinky_cancel(w->app.terminal.pinky_pid);
-                if (w->app.kind == APP_WEB) web_close();
-                w->used = 0;
-                count--;
+                close_window(count - 1);
             } else if (from_right <= 32) {
                 w->maximized = !w->maximized;
             } else if (from_right <= 48) {
@@ -698,9 +710,14 @@ static void desktop_run(enum app_kind initial)
                     fullscreen = -1;
             }
         }
-        for (int i = 0; i < count; i++) {
+        for (int i = 0; i < count;) {
             struct window* w = &windows[order[i]];
+            if (w->pid && !process_native_alive(w->pid)) {
+                close_window(i);
+                continue;
+            }
             if (w->pid && w->app.kind != APP_EDITOR) (void)process_native_turn(w->pid);
+            i++;
         }
         process_background_step();
         draw(mouse);
