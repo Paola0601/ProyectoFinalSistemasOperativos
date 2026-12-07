@@ -51,7 +51,11 @@ completa de QEMU. Para recuperar VGA de texto, usa el menú de GRUB.
 
 Escribe estas órdenes **dentro de miniOS**, una por línea. Los bloques de
 GitHub se pueden copiar al anfitrión. Para llevarlos al invitado, escríbelos
-en TERM. En TERM, Ctrl+Shift+C y Ctrl+Shift+V usan el portapapeles interno de miniOS.
+en TERM. La nota **Comandos** del escritorio también aparece en **Archivos**
+como **COMANDOS.TXT**. Selecciona una sola línea en el Bloc de notas con
+Mayús y las flechas, cópiala con Ctrl+C y pégala en TERM con Ctrl+Mayús+V.
+En el campo de URL del navegador se usa Ctrl+V. Desde TERM puedes copiar
+con Ctrl+Mayús+C. El portapapeles es interno de miniOS.
 
 ### Archivos y USB
 
@@ -88,7 +92,12 @@ run pinky comparar.pky
 
 En **TERM 2**, ejecuta `htop live` y mira el PID en estado `Blocked`.
 Vuelve a TERM, escribe `8` y luego `5`. El programa imprime «Mayor 8» y el
-mismo PID pasa a `Exited`. Consulta también `ps`.
+mismo PID pasa a `Exited`. Consulta también `ps`. Para demostrar la terminación
+explícita, abre otra instancia de Pinky o inicia `start snake`. Consulta el PID
+que asignó el invitado con `htop live`, sal del monitor con `q`, escribe
+`kill PID` con ese número y vuelve al monitor. El PID queda como `Killed`
+mientras figure en la tabla. Si corresponde a SNAKE, se cierra su ventana.
+En TERM, `wait PID` consulta el código de salida cuando el proceso ya terminó.
 
 En **CONSOLA**, usa estas pruebas del kernel:
 

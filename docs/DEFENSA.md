@@ -118,6 +118,72 @@ http://detectportal.firefox.com/success.txt y revisa si muestra success.
 La dirección HTTP externa depende de la conectividad del anfitrión.
 La alternativa local está descrita en la guía NAVEGADOR.md.
 
+## Ensayo de grabación desde el escritorio
+
+En Ubuntu o WSL, inicia la ISO con un disco de ensayo. Para volver a entrar
+con los archivos guardados, conserva la ruta del mismo disco.
+
+    cd ~/proyectos/miniOS
+    demo_dir=$(mktemp -d)
+    make run RAMFS_IMAGE="$demo_dir/defensa.img"
+
+Desde **TERM**, prueba una carpeta y una nota nueva:
+
+    help archivos
+    mkdir prueba
+    cd prueba
+    pwd
+    ls
+    touch pao.txt
+    write pao.txt me gustan los gatos
+    append pao.txt . Tambien me gustan los perros
+    cat pao.txt
+    cd /
+    syncfs
+
+Al entrar, pwd muestra /prueba y ls indica que esa carpeta está vacía.
+En Archivos puedes abrir prueba y después pao.txt. Para reiniciar, en
+Configuración elige Reiniciar y Guardar y continuar. En la nueva sesión
+usa cat /prueba/pao.txt. Descartar y continuar conserva la última copia
+guardada y pierde cambios que todavía estaban en RAM o en un editor abierto.
+
+En **TERM**, help procesos muestra las variantes disponibles. Para ensayar
+con juegos, usa start snake y start brick o abre ambos desde sus iconos.
+Con los dos juegos abiertos usa un solo TERM para alternar entre htop live
+y la línea de órdenes. Anota el PID de SNAKE, sal con q y ejecuta kill PID
+con el valor anotado. SNAKE se cierra, el monitor muestra Killed y BRICK
+continúa. wait PID consulta el código de salida en TERM. Para observar
+Pinky e introducir sus datos al mismo tiempo, deja abiertos TERM y TERM 2.
+
+En **Consola**, schedtest comprueba Round Robin, racetest y racetest protected
+comparan el contador, frametest y pagingtest verifican memoria y paginación.
+Usa desktop para regresar al entorno gráfico. En TERM también puedes
+consultar devices, usbcat PRUEBA.TXT y dmesg. El USB incluido es emulado.
+
+Abre **Comandos** desde el escritorio o COMANDOS.TXT desde Archivos. En el
+Bloc selecciona una línea con Mayús y las flechas, y copia con Ctrl+C.
+En TERM pega con Ctrl+Mayús+V y pulsa Enter. En el campo URL del navegador
+usa Ctrl+V. El portapapeles se comparte entre las aplicaciones de miniOS.
+Puedes copiar una sola orden por vez, ya que TERM rechaza pegados multilínea.
+En la nota, la URL ocupa la última línea. Pulsa Fin y después Mayús+Inicio
+para seleccionarla completa.
+
+Para el navegador, en otra ventana de Ubuntu o WSL abre el servidor local:
+
+    cd ~/proyectos/miniOS
+    python3 tests/qemu_web.py --serve
+
+Abre **Navegador**, pulsa Demo FIPS y después Enter, o pega esta URL:
+
+    http://10.0.2.2:8080/fips/index.html
+
+La guía sirve para mostrar lectura de texto y HTML básico con enlaces por
+HTTP. Atrás y Adelante recorren las páginas visitadas, Recargar vuelve a
+pedir la página actual, Historial muestra las visitas de la sesión y Guardar
+copia el texto en una nota. Para el cierre, usa Configuración → Deadlocks:
+Probar ciclo, Siguiente hasta la limpieza, y Caso seguro hasta ver los dos
+hilos terminados.
+
 ## Entregables por cerrar
 
 | Entregable | Estado y cierre |
