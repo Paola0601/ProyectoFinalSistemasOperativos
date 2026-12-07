@@ -215,7 +215,7 @@ def assert_demo(vm):
     assert pixel(vm.capture(), 31, 126) == BLUE
     vm.click(53, 190)  # Cuarto archivo: pract.txt, creado en TERM.
     vm.key("ret")
-    assert pixel(vm.capture(), 236, 192) == BLUE
+    wait_for(lambda: pixel(vm.capture(), 236, 192) == BLUE)
     vm.type("listo")
     vm.key("ctrl-s")
     vm.capture("archivos-y-editor")
