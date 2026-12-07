@@ -1,5 +1,7 @@
 import json, socket, subprocess, tempfile, time, pathlib
 
+from qemu_scheduler import wait_for
+
 repo = pathlib.Path(__file__).resolve().parents[1]
 out = repo / 'build/test-results'
 out.mkdir(parents=True, exist_ok=True)
@@ -26,10 +28,9 @@ with tempfile.TemporaryDirectory(prefix='minios-review-') as tmp:
             for c in text:
                 qmp('human-monitor-command', {'command-line':'sendkey '+mapping.get(c,c)+' 10'})
                 time.sleep(.025)
-        time.sleep(2)
-        assert 'miniOS> ' in serial.read_text()
+        wait_for(lambda: 'miniOS> ' in serial.read_text())
         results = ['PASS boot: miniOS and prompt']
-        cases=[('help\n', 'touch -'), ('ls\n', 'RAMFS vacio'), ('touch nota\n', 'OK'), ('touch nota\n', 'ERROR: el archivo ya existe'), ('write nota hola equipo\n', 'OK'), ('cat nota\n', '\nhola equipo\nminiOS> '), ('ls\n', 'nota  11 bytes'), ('write nota\n', 'OK'), ('cat nota\n', '\n\nminiOS> '), ('touch a/b\n', 'ERROR: nombre o argumentos invalidos'), ('rm nota\n', 'OK'), ('cat nota\n', 'ERROR: archivo no encontrado'), ('touch f0\n', 'OK'), ('touch f1\n', 'OK'), ('touch f2\n', 'OK'), ('touch f3\n', 'OK'), ('touch f4\n', 'OK'), ('touch f5\n', 'OK'), ('touch f6\n', 'OK'), ('touch f7\n', 'OK'), ('touch f8\n', 'OK'), ('touch f9\n', 'OK'), ('touch f10\n', 'OK'), ('touch f11\n', 'OK'), ('touch f12\n', 'OK'), ('touch f13\n', 'OK'), ('touch f14\n', 'OK'), ('touch f15\n', 'OK'), ('touch extra\n', 'ERROR: RAMFS lleno'), ('rm f0\n', 'OK'), ('touch extra\n', 'OK'), ('cat extra\n', '\n\nminiOS> ')]
+        cases=[('help\n', 'touch -'), ('ls\n', 'Carpeta vacia: /'), ('touch nota\n', 'OK'), ('touch nota\n', 'ERROR: el archivo ya existe'), ('write nota hola equipo\n', 'OK'), ('cat nota\n', '\nhola equipo\nminiOS> '), ('ls\n', 'nota  11 bytes'), ('write nota\n', 'OK'), ('cat nota\n', '\n\nminiOS> '), ('touch a/b\n', 'ERROR: directorio padre no encontrado'), ('rm nota\n', 'OK'), ('cat nota\n', 'ERROR: archivo no encontrado'), ('touch f0\n', 'OK'), ('touch f1\n', 'OK'), ('touch f2\n', 'OK'), ('touch f3\n', 'OK'), ('touch f4\n', 'OK'), ('touch f5\n', 'OK'), ('touch f6\n', 'OK'), ('touch f7\n', 'OK'), ('touch f8\n', 'OK'), ('touch f9\n', 'OK'), ('touch f10\n', 'OK'), ('touch f11\n', 'OK'), ('touch f12\n', 'OK'), ('touch f13\n', 'OK'), ('touch f14\n', 'OK'), ('touch f15\n', 'OK'), ('touch extra\n', 'ERROR: RAMFS lleno'), ('rm f0\n', 'OK'), ('touch extra\n', 'OK'), ('cat extra\n', '\n\nminiOS> ')]
         cases += [
             ('append extra hola\n', 'OK'),
             ('append extra mundo\n', 'OK'),
@@ -81,7 +82,9 @@ with tempfile.TemporaryDirectory(prefix='minios-review-') as tmp:
             ('cat nuevo\n', '\n' + 'a'*114 + '\nminiOS> '),
         ]
         for text, expected in cases:
-            before=len(serial.read_bytes()); keys(text); time.sleep(.08)
+            before = serial.stat().st_size
+            keys(text)
+            wait_for(lambda: serial.read_bytes()[before:].endswith(b"miniOS> "))
             response=serial.read_bytes()[before:].decode(errors='replace')
             assert expected in response, (repr(text),repr(response))
             assert response.endswith('miniOS> '), repr(response)

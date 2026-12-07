@@ -1,5 +1,7 @@
 import json, socket, subprocess, tempfile, time, pathlib
 
+from qemu_scheduler import wait_for
+
 repo = pathlib.Path(__file__).resolve().parents[1]
 out = repo / 'build/test-results'
 out.mkdir(parents=True, exist_ok=True)
@@ -26,12 +28,13 @@ with tempfile.TemporaryDirectory(prefix='minios-review-') as tmp:
             for c in text:
                 qmp('human-monitor-command', {'command-line':'sendkey '+mapping.get(c,c)+' 10'})
                 time.sleep(.025)
-        time.sleep(2)
-        assert 'miniOS> ' in serial.read_text()
+        wait_for(lambda: 'miniOS> ' in serial.read_text())
         results = ['PASS boot: miniOS and prompt']
-        cases=[('ls   \n', 'RAMFS vacio'), ('fsinfo\t \n', 'Archivos: 0 de 16'), ('touch\n', 'Uso: touch nombre'), ('cat\n', 'Uso: cat nombre'), ('rm\n', 'Uso: rm nombre'), ('touch nota extra\n', 'Uso: touch nombre'), ('ls\n', 'RAMFS vacio'), ('touch nota   \n', 'OK'), ('touch nota\t\n', 'ERROR: el archivo ya existe'), ('write nota contenido seguro\n', 'OK'), ('cat nota extra\n', 'Uso: cat nombre'), ('rm nota extra\n', 'Uso: rm nombre'), ('cat nota\t \n', '\ncontenido seguro\nminiOS> '), ('ls extra\n', 'Uso: ls'), ('fsinfo extra\n', 'Uso: fsinfo'), ('touch aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n', 'OK'), ('touch bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n', 'ERROR: nombre o argumentos invalidos'), ('touch .\n', 'ERROR: nombre o argumentos invalidos'), ('touch ..\n', 'ERROR: nombre o argumentos invalidos'), ('write falta texto\n', 'ERROR: archivo no encontrado'), ('append falta texto\n', 'ERROR: archivo no encontrado'), ('cat falta\n', 'ERROR: archivo no encontrado'), ('rm falta\n', 'ERROR: archivo no encontrado'), ('write\n', 'Uso: write nombre [texto]'), ('append\n', 'Uso: append nombre [texto]'), ('cat nota\n', '\ncontenido seguro\nminiOS> '), ('write nota uno  dos\n', 'OK'), ('append nota tres\n', 'OK'), ('cat nota\n', '\nuno  dostres\nminiOS> '), ('rm nota   \n', 'OK'), ('cat nota\n', 'ERROR: archivo no encontrado'), ('touch nota\n', 'OK'), ('cat nota\n', '\n\nminiOS> '), ('help\n', 'fsinfo -')]
+        cases=[('ls   \n', 'Carpeta vacia: /'), ('fsinfo\t \n', 'Archivos: 0 de 16'), ('touch\n', 'Uso: touch nombre'), ('cat\n', 'Uso: cat nombre'), ('rm\n', 'Uso: rm nombre'), ('touch nota extra\n', 'Uso: touch nombre'), ('ls\n', 'Carpeta vacia: /'), ('touch nota   \n', 'OK'), ('touch nota\t\n', 'ERROR: el archivo ya existe'), ('write nota contenido seguro\n', 'OK'), ('cat nota extra\n', 'Uso: cat nombre'), ('rm nota extra\n', 'Uso: rm nombre'), ('cat nota\t \n', '\ncontenido seguro\nminiOS> '), ('ls extra\n', 'ERROR: carpeta no encontrada'), ('fsinfo extra\n', 'Uso: fsinfo'), ('touch aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n', 'OK'), ('touch bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n', 'ERROR: nombre o argumentos invalidos'), ('touch .\n', 'ERROR: nombre o argumentos invalidos'), ('touch ..\n', 'ERROR: nombre o argumentos invalidos'), ('write falta texto\n', 'ERROR: archivo no encontrado'), ('append falta texto\n', 'ERROR: archivo no encontrado'), ('cat falta\n', 'ERROR: archivo no encontrado'), ('rm falta\n', 'ERROR: archivo no encontrado'), ('write\n', 'Uso: write nombre [texto]'), ('append\n', 'Uso: append nombre [texto]'), ('cat nota\n', '\ncontenido seguro\nminiOS> '), ('write nota uno  dos\n', 'OK'), ('append nota tres\n', 'OK'), ('cat nota\n', '\nuno  dostres\nminiOS> '), ('rm nota   \n', 'OK'), ('cat nota\n', 'ERROR: archivo no encontrado'), ('touch nota\n', 'OK'), ('cat nota\n', '\n\nminiOS> '), ('help\n', 'fsinfo -')]
         for text, expected in cases:
-            before=len(serial.read_bytes()); keys(text); time.sleep(.08)
+            before = serial.stat().st_size
+            keys(text)
+            wait_for(lambda: serial.read_bytes()[before:].endswith(b"miniOS> "))
             response=serial.read_bytes()[before:].decode(errors='replace')
             assert expected in response, (repr(text),repr(response))
             assert response.endswith('miniOS> '), repr(response)

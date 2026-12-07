@@ -113,14 +113,19 @@ static void list(const char* args)
     for (size_t i = 0; i < RAMFS_MAX_FILES; i++) {
         struct ramfs_info info;
         if (ramfs_stat(i, &info) == RAMFS_OK) {
-            if (prefix && (memcmp(info.name, path, prefix) || info.name[prefix] != '/' ||
-                           ramfs_parent_length(info.name) != prefix)) continue;
-            if (!prefix && explicit_path && ramfs_parent_length(info.name)) continue;
-            console_write(info.name + (prefix ? prefix + 1 : 0)); console_write("  "); decimal(info.size);
-            console_line(" bytes"); count++;
+            if (ramfs_parent_length(info.name) != prefix || memcmp(info.name, path, prefix)) continue;
+            console_write(info.name + (prefix ? prefix + 1 : 0));
+            if (info.directory) console_line("/");
+            else {
+                console_write("  "); decimal(info.size); console_line(" bytes");
+            }
+            count++;
         }
     }
-    if (!count) console_line("RAMFS vacio");
+    if (!count) {
+        console_write("Carpeta vacia: /");
+        console_line(path);
+    }
 }
 static void fsinfo(const char* args)
 {
@@ -222,14 +227,14 @@ int ramfs_commands_init(void)
         {"cd", "cambia la carpeta actual: cd ruta", cd},
         {"cp", "copia un archivo: cp origen destino", copy_file},
         {"mkdir", "crea una carpeta en RAMFS: mkdir ruta", make_directory},
-        {"ls", "lista archivos en RAM", list},
+        {"ls", "lista la carpeta actual o una ruta: ls [carpeta]", list},
         {"fsinfo", "muestra uso y limites del RAMFS", fsinfo},
         {"touch", "crea archivo vacio: touch nombre", create},
         {"write", "reemplaza contenido: write nombre [texto]", write_file},
         {"append", "agrega al final: append nombre [texto]", append_file},
         {"cat", "lee un archivo: cat nombre", read_file},
         {"mv", "renombra o mueve una entrada: mv origen destino", move_file},
-        {"rm", "elimina un archivo: rm nombre", remove_file},
+        {"rm", "elimina un archivo o carpeta vacia: rm nombre", remove_file},
     };
     for (size_t i = 0; i < sizeof(commands) / sizeof(commands[0]); i++) {
         int result = shell_register_command(&commands[i]);
