@@ -468,6 +468,7 @@ static void open_file(struct desktop_browser* browser, int row)
     struct ramfs_info info;
     if (!browser_file_at(browser, row, &info)) return;
     browser->selected = row;
+    browser->clicked = 0;
     if (info.directory) {
         memcpy(browser->path, info.name, strlen(info.name) + 1);
         browser->selected = 0;
@@ -762,6 +763,18 @@ void desktop_start_game(const char* name)
     else desktop_run(kind);
 }
 
+
+int desktop_editor_in_tree(const char* path)
+{
+    size_t length = strlen(path);
+    for (int i = 0; i < count; ++i) {
+        const struct window* w = &windows[order[i]];
+        if (w->app.kind != APP_EDITOR) continue;
+        if (strlen(w->title) >= length && !memcmp(w->title, path, length) &&
+            (w->title[length] == 0 || w->title[length] == '/')) return 1;
+    }
+    return 0;
+}
 
 int desktop_move_file(const char* source, const char* destination)
 {

@@ -531,7 +531,7 @@ static void browser_action(struct desktop_browser* browser, int button)
     }
 }
 
-static void browser_begin_move(struct desktop_browser* browser, enum browser_mode mode)
+static void browser_begin_entry(struct desktop_browser* browser, enum browser_mode mode)
 {
     struct ramfs_info info;
     if (!browser_file_at(browser, browser->selected, &info)) {
@@ -539,6 +539,7 @@ static void browser_begin_move(struct desktop_browser* browser, enum browser_mod
         return;
     }
     memcpy(browser->source, info.name, sizeof(browser->source));
+    browser->source_directory = info.directory;
     browser->name[0] = 0;
     text_edit_reset(&browser->edit, 0);
     browser->mode = mode;
@@ -588,6 +589,25 @@ static void browser_apply(struct desktop_browser* browser)
         browser->status = ramfs_disk_sync() ? "Guardado en disco" : "Solo RAM: ver diskinfo";
 }
 
+static void browser_delete(struct desktop_browser* browser)
+{
+    browser->mode = BROWSE;
+    if (desktop_editor_in_tree(browser->source)) {
+        browser->status = "Cierra la nota en el Bloc";
+        return;
+    }
+    int result = browser->source_directory ? ramfs_remove_tree(browser->source) : ramfs_remove(browser->source);
+    if (result != RAMFS_OK) {
+        browser->status = "La entrada ya no existe";
+        return;
+    }
+    int count = browser_count(browser);
+    if (browser->selected >= count) browser->selected = count ? count - 1 : 0;
+    browser->status = "Eliminado de RAMFS";
+    if (ramfs_disk_available())
+        browser->status = ramfs_disk_sync() ? "Eliminado y guardado" : "Solo RAM: ver diskinfo";
+}
+
 static void browser_open_usb(struct desktop_browser* browser)
 {
     browser->mode = BROWSE_USB;
@@ -601,9 +621,14 @@ void browser_key(struct desktop_browser* browser, int key)
         return;
     }
     if (browser->mode == BROWSE_USB) { desktop_usb_key(&browser->usb, key); return; }
+    browser->clicked = 0;
     if (browser->mode == BROWSE) {
+        if (key == KEY_DELETE) {
+            browser_begin_entry(browser, DELETE_ENTRY);
+            return;
+        }
         if (key == KEY_RENAME || key == KEY_MOVE) {
-            browser_begin_move(browser, key == KEY_RENAME ? RENAME_ENTRY : MOVE_ENTRY);
+            browser_begin_entry(browser, key == KEY_RENAME ? RENAME_ENTRY : MOVE_ENTRY);
             return;
         }
         if (key == KEY_UP && browser->selected > 0) browser->selected--;
@@ -614,6 +639,10 @@ void browser_key(struct desktop_browser* browser, int key)
             browser->selected = 0;
             browser->status = 0;
         }
+        return;
+    }
+    if (browser->mode == DELETE_ENTRY) {
+        if (key == '\n') browser_delete(browser);
         return;
     }
     if (key == '\n') { browser_apply(browser); return; }
@@ -641,10 +670,30 @@ static void browser_root(struct desktop_browser* browser)
     browser->status = 0;
 }
 
+static int browser_select_row(struct desktop_browser* browser, int row)
+{
+    struct ramfs_info info;
+    if (!browser_file_at(browser, row, &info)) return -1;
+    if (browser->clicked == row + 1) return row;
+    browser->selected = row;
+    browser->clicked = row + 1;
+    browser->status = 0;
+    return -1;
+}
+
 int browser_click(struct desktop_browser* browser, int width, int height, int x, int y)
 {
     if (browser->mode == BROWSE_USB) {
         if (!desktop_usb_click(&browser->usb, width, height, x, y)) browser->mode = BROWSE;
+        return -1;
+    }
+    if (browser->mode == DELETE_ENTRY) {
+        int left = width < 400 ? 4 : 148;
+        int top = width < 400 ? 62 : 152;
+        if (y >= top && y < top + 24) {
+            if (x >= left && x < left + 74) browser_delete(browser);
+            else if (x >= left + 84 && x < left + 164) browser->mode = BROWSE;
+        }
         return -1;
     }
     if (browser->mode != BROWSE) return -1;
@@ -654,28 +703,35 @@ int browser_click(struct desktop_browser* browser, int width, int height, int x,
         return -1;
     }
     if (width < 400) {
-        if (y >= 108 && y < 122)
-            browser_action(browser, x < 54 ? 0 : x < 118 ? 1 : 2);
-        else if (y >= 15 && y < 15 + FILE_ROWS * 10)
-            return browser_top(browser->selected, FILE_ROWS) + (y - 15) / 10;
+        if (y >= 108 && y < 122) {
+            browser->clicked = 0;
+            if (x >= 136) browser_begin_entry(browser, DELETE_ENTRY);
+            else browser_action(browser, x < 43 ? 0 : x < 91 ? 1 : 2);
+        } else if (y >= 15 && y < 15 + FILE_ROWS * 10) {
+            int row = browser_top(browser->selected, FILE_ROWS) + (y - 15) / 10;
+            return browser_select_row(browser, row);
+        }
         return -1;
     }
     if (x < EXP_SIDEBAR) {
+        browser->clicked = 0;
         if (y >= 70 && y < 94) browser_root(browser);
         else if (y >= 100 && y < 124) browser_action(browser, 2);
         else if (y >= 130 && y < 154) browser_key(browser, '\b');
+        else if (y >= 190 && y < 214) browser_begin_entry(browser, DELETE_ENTRY);
         return -1;
     }
     if (y >= 61 && y < 86) {
+        browser->clicked = 0;
         if (x >= 146 && x < 236) browser_action(browser, 0);
         else if (x >= 248 && x < 358) browser_action(browser, 1);
-        else if (x >= 366 && x < 459) browser_begin_move(browser, RENAME_ENTRY);
-        else if (x >= 470 && x < 558) browser_begin_move(browser, MOVE_ENTRY);
+        else if (x >= 366 && x < 459) browser_begin_entry(browser, RENAME_ENTRY);
+        else if (x >= 470 && x < 558) browser_begin_entry(browser, MOVE_ENTRY);
         return -1;
     }
     int visible = wide_rows(height);
     if (y >= EXP_ROW && y < EXP_ROW + visible * EXP_ROW_HEIGHT)
-        return browser_top(browser->selected, visible) + (y - EXP_ROW) / EXP_ROW_HEIGHT;
+        return browser_select_row(browser, browser_top(browser->selected, visible) + (y - EXP_ROW) / EXP_ROW_HEIGHT);
     return -1;
 }
 
@@ -686,6 +742,18 @@ static void explorer_button(struct surface surface, int x, int y, int width,
 {
     surface_fill(surface, x, y, width, 24, active ? 0x21535e : 0x253849);
     surface_text(surface, x + 9, y + 9, label, 1, TEXT);
+}
+
+static void browser_confirm_delete(const struct desktop_browser* browser, struct surface surface)
+{
+    int wide = surface.width >= 400;
+    int x = wide ? 148 : 4, y = wide ? 152 : 62;
+    surface_text(surface, x, wide ? 78 : 8, "Confirmar eliminacion", wide ? 2 : 1, AQUA);
+    surface_text(surface, wide ? x : 1, wide ? 107 : 26, browser->source, 1, TEXT);
+    surface_text(surface, x, wide ? 125 : 44,
+                 browser->source_directory ? "Borra todo su contenido" : "Se eliminara el archivo", 1, DIM);
+    explorer_button(surface, x, y, 74, 0, "Eliminar");
+    explorer_button(surface, x + 84, y, 80, 0, "Cancelar");
 }
 
 static void entry_icon(struct surface surface, int x, int y, int directory)
@@ -713,8 +781,13 @@ static void browser_wide(const struct desktop_browser* browser, struct surface s
     explorer_button(surface, 10, 70, 110, !browser->recent && !*browser->path, "Raiz");
     explorer_button(surface, 10, 100, 110, browser->recent, "Recientes");
     explorer_button(surface, 10, 130, 110, 0, "Subir un nivel");
-    if (browser->mode == BROWSE) explorer_button(surface, 10, 160, 110, 0, "USB");
-    if (browser->mode != BROWSE) {
+    if (browser->mode == BROWSE) {
+        explorer_button(surface, 10, 160, 110, 0, "USB");
+        explorer_button(surface, 10, 190, 110, 0, "Eliminar");
+    }
+    if (browser->mode == DELETE_ENTRY) {
+        browser_confirm_delete(browser, surface);
+    } else if (browser->mode != BROWSE) {
         surface_text(surface, 149, 78,
             browser_title(browser->mode), 2, TEXT);
         surface_fill(surface, 146, 106, w - 168, 28, 0x263d51);
@@ -750,7 +823,7 @@ static void browser_wide(const struct desktop_browser* browser, struct surface s
     draw_number(surface, 14, h - 15, browser_count(browser));
     surface_text(surface, 35, h - 15, "entradas", 1, TEXT);
     surface_text(surface, 146, h - 15,
-        browser->status ? browser->status : "Clic o Enter abre  /  Retroceso sube", 1, DIM);
+        browser->status ? browser->status : "Clic selecciona  /  Enter abre  /  Supr elimina", 1, DIM);
 }
 
 void browser_draw(struct desktop_browser* browser, struct surface surface)
@@ -758,7 +831,9 @@ void browser_draw(struct desktop_browser* browser, struct surface surface)
     if (browser->mode == BROWSE_USB) { desktop_usb_draw(&browser->usb, surface); return; }
     if (surface.width >= 400) { browser_wide(browser, surface); return; }
     surface_fill(surface, 0, 0, surface.width, surface.height, 0x18222f);
-    if (browser->mode != BROWSE) {
+    if (browser->mode == DELETE_ENTRY) {
+        browser_confirm_delete(browser, surface);
+    } else if (browser->mode != BROWSE) {
         surface_text(surface, 4, 8,
             browser_title(browser->mode), 1, AQUA);
         surface_fill(surface, 2, 21, surface.width - 4, 14, 0x263d51);
@@ -780,14 +855,14 @@ void browser_draw(struct desktop_browser* browser, struct surface surface)
             surface_text(surface, 18, 16+i*10, name, 1, TEXT);
         }
         if (!browser_count(browser)) surface_text(surface, 4, 20, "No hay archivos", 1, DIM);
-        surface_fill(surface, 2, 108, 50, 14, 0x284654);
-        surface_fill(surface, 55, 108, 60, 14, 0x284654);
-        surface_fill(surface, 119, 108, 67, 14, 0x284654);
-        surface_text(surface, 7, 112, "Nueva", 1, TEXT);
-        surface_text(surface, 61, 112, "Carpeta", 1, TEXT);
-        surface_text(surface, 124, 112, "Recientes", 1, TEXT);
+        static const int positions[] = {2, 43, 91, 136, 188};
+        static const char* const labels[] = {"Nueva", "Carpeta", "Recient", "Eliminar"};
+        for (int i = 0; i < 4; ++i) {
+            surface_fill(surface, positions[i], 108, positions[i + 1] - positions[i] - 1, 14, 0x284654);
+            surface_text(surface, positions[i] + 1, 112, labels[i], 1, TEXT);
+        }
     }
-    surface_text(surface, 4, 126, browser->status ? browser->status : "F2 renombra | F3 mueve", 1, DIM);
+    surface_text(surface, 4, 126, browser->status ? browser->status : "Enter abre | Supr elimina", 1, DIM);
 }
 
 static void draw_number(struct surface surface, int x, int y, uint32_t number)

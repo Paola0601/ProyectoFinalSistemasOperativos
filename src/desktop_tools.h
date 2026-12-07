@@ -32,10 +32,10 @@ int terminal_select(struct desktop_terminal* term, int width, int x, int y, int 
 /* Devuelve 1 cuando el puntero toma la barra. Arrastrar acepta y fuera de ella. */
 int terminal_scrollbar(struct desktop_terminal* term, int width, int x, int y);
 void terminal_drag_scroll(struct desktop_terminal* term, int y);
-enum browser_mode { BROWSE, BROWSE_USB, NEW_NOTE, NEW_FOLDER, RENAME_ENTRY, MOVE_ENTRY };
+enum browser_mode { BROWSE, BROWSE_USB, NEW_NOTE, NEW_FOLDER, RENAME_ENTRY, MOVE_ENTRY, DELETE_ENTRY };
 struct desktop_browser {
     char path[RAMFS_NAME_MAX + 1], name[RAMFS_NAME_MAX + 1], source[RAMFS_NAME_MAX + 1];
-    int selected, recent;
+    int selected, recent, clicked, source_directory;
     struct text_edit edit;
     enum browser_mode mode;
     struct desktop_usb usb;

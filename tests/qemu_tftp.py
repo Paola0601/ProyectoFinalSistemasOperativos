@@ -34,6 +34,7 @@ def reopened(vm):
     vm.absolute = True
     vm.click(285, 33)
     vm.click(61, 157)
+    vm.key("ret")
     wait_for(lambda: pixel(vm.capture(), 236, 192) == BLUE)
     frame = vm.capture("nota-descargada-en-wtext")
     # El titulo y el contenido pertenecen a la nota abierta desde FILES.

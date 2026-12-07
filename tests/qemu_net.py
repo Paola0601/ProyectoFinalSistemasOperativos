@@ -88,6 +88,7 @@ def main(qemu, iso, internet=False):
         vm.absolute = True
         vm.click(285, 33)
         vm.click(61, 157)
+        vm.key("ret")
         wait_for(lambda: pixel(vm.capture(), 236, 192) == BLUE)
         frame = vm.capture(f"nota-http-{suffix}-en-wtext")
         assert any(bytes((231, 232, 223)) in row for row in region(frame, 240, 208, 120, 20))

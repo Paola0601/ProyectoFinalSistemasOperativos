@@ -26,6 +26,7 @@ int ramfs_write(const char* name, const void* data, size_t size);
 int ramfs_append(const char* name, const void* data, size_t size);
 int ramfs_read(const char* name, void* buffer, size_t capacity, size_t* size);
 int ramfs_remove(const char* name);
+int ramfs_remove_tree(const char* name);
 int ramfs_move(const char* source, const char* destination);
 /* Reescribe una referencia a una entrada movida o a uno de sus hijos. */
 void ramfs_rebase_path(char path[RAMFS_NAME_MAX + 1], const char* source, const char* destination);

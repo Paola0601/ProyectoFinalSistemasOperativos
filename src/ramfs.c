@@ -141,6 +141,19 @@ static int within(const char* path, const char* source, size_t length)
            (path[length] == 0 || path[length] == '/');
 }
 
+int ramfs_remove_tree(const char* name)
+{
+    if (!ramfs_name_valid(name)) return RAMFS_INVALID;
+    int slot = find(name);
+    if (slot < 0) return slot;
+    if (!files[slot].directory) return ramfs_remove(name);
+    size_t length = strlen(name);
+    for (size_t i = 0; i < ramfs_entries_limit(); i++)
+        if (files[i].used && within(files[i].name, name, length))
+            memset(&files[i], 0, sizeof(files[i]));
+    return RAMFS_OK;
+}
+
 void ramfs_rebase_path(char path[RAMFS_NAME_MAX + 1], const char* source, const char* destination)
 {
     size_t old = strlen(source), next = strlen(destination);
