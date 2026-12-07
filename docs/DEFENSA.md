@@ -184,12 +184,12 @@ copia el texto en una nota. Para el cierre, usa Configuración → Deadlocks:
 Probar ciclo, Siguiente hasta la limpieza, y Caso seguro hasta ver los dos
 hilos terminados.
 
-## Entregables por cerrar
+## Material para la entrega
 
-| Entregable | Estado y cierre |
+| Entregable | Referencia |
 | --- | --- |
-| Código fuente y repositorio Git | La etiqueta `v1.2.0` identifica el código de defensa. Usa `git rev-parse v1.2.0^{commit}` para obtener el SHA que se cita en el informe. |
-| Informe técnico | Consolidar arranque, PCB/TCB, Round Robin, frames, paginación, E/S, RAMFS y el ciclo de mutexes. Usar el resultado de cada demo y explicar qué decisión se tomó y por qué. |
-| Manual de instalación y uso | Actualizar las instrucciones para construir la ISO, arrancar con un disco de demo y repetir las pruebas desde otro equipo. La base está en [MANUAL-V1.md](MANUAL-V1.md). |
-| Pruebas y experimentos | Anexar el resumen de [VALIDACION-V1.md](VALIDACION-V1.md), los logs y las capturas de Pinky y el detector. |
-| Presentación y demostración funcional | Preparar las diapositivas y ensayar el cambio de expositores. Dejar la prueba de reinicio para el cierre y usar la ISO local para evitar depender de internet. |
+| Código fuente y repositorio Git | Usa la rama `main` y registra la revisión con `git rev-parse HEAD`. |
+| Instalación y uso | El [README](../README.md#instalar-y-arrancar) incluye las dependencias de Ubuntu y el arranque integrado. Consulta también el [manual](MANUAL-V1.md). |
+| Informe técnico | Relaciona cada requisito con el resultado de su prueba y la justificación de la implementación. |
+| Pruebas y experimentos | Ejecuta `make test-entrega` y consulta [VALIDACION-V1.md](VALIDACION-V1.md) para los registros de la versión documentada. |
+| Presentación y demostración funcional | Usa esta guía para ensayar. Prioriza el arranque, una operación del shell, Pinky con dos TERM y las trazas de deadlocks. Muestra el reinicio al final si vas a demostrar persistencia. |

@@ -20,14 +20,20 @@ sudo apt install git make gcc g++ binutils grub-common grub-pc-bin xorriso qemu-
 
 mkdir -p ~/proyectos
 cd ~/proyectos
-git clone https://github.com/Paola0601/ProyectoFinalSistemasOperativos.git miniOS
+git clone --branch main https://github.com/Paola0601/ProyectoFinalSistemasOperativos.git miniOS
 cd miniOS
 make run
 ```
 
-Si ya tienes el repositorio, usa tu copia existente. Para reproducir la
-versión de defensa puedes seleccionar `git switch --detach v1.2.0` desde
-una copia limpia y volver a ejecutar `make run`.
+Si ya tienes miniOS en `~/proyectos/miniOS`, actualiza tu copia y arranca la
+entrega final desde `main`.
+
+```bash
+cd ~/proyectos/miniOS
+git switch main
+git pull --ff-only origin main
+make run
+```
 
 **`make run` es el arranque completo.** Compila `build/miniOS.iso`, abre QEMU
 con escritorio, red y una memoria FAT32 de demostración de solo lectura.
@@ -39,9 +45,9 @@ demo_dir=$(mktemp -d)
 make run RAMFS_IMAGE="$demo_dir/defensa.img"
 ```
 
-La primera compilación descarga y verifica las versiones fijadas de PureDOOM
-y Freedoom. Las siguientes reutilizan la caché de `build/externos`. Abre
-**DOOM** desde el escritorio para jugar Freedoom.
+La primera compilación necesita Internet para descargar y verificar las
+versiones fijadas de PureDOOM y Freedoom. Las siguientes reutilizan la caché de
+`build/externos`. Abre **DOOM** desde el escritorio para jugar Freedoom.
 
 **TERM** abre una terminal gráfica. **CONSOLA** o **Esc** vuelven al shell
 de texto. Escribe `desktop` para regresar. **Ctrl+Alt+F** alterna la pantalla
@@ -78,7 +84,9 @@ dmesg
 `cat` muestra «Evidencia de miniOS». `usbcat` muestra «Segunda linea desde FAT32»
 y `dmesg` registra el montaje. Puedes abrir el TXT desde **Archivos → USB**
 y copiarlo a RAMFS. Tras guardar y reiniciar, `cat defensa/copia.txt` verifica
-la persistencia. [Detalle del lector USB](docs/USB.md)
+la persistencia. En **Archivos**, selecciona una entrada, pulsa **Eliminar**
+y confirma. La opción permite eliminar archivos y carpetas vacías.
+[Detalle del lector USB](docs/USB.md)
 
 ### Procesos y Pinky
 
@@ -195,11 +203,15 @@ flowchart TD
 
 ## Versiones para el informe
 
+La entrega final está en la rama `main`. Ejecuta `git rev-parse HEAD` una vez
+actualizada la copia para registrar el commit de la demostración. Las
+etiquetas de la tabla identifican hitos anteriores.
+
 | Etiqueta | Qué identifica |
 | --- | --- |
 | [v1.0.0-consola](https://github.com/Paola0601/ProyectoFinalSistemasOperativos/tree/v1.0.0-consola) | Último hito antes del escritorio. Incluye el shell, el editor de consola y los procesos con IPC. |
 | [v1.1.0-unificada](https://github.com/Paola0601/ProyectoFinalSistemasOperativos/tree/v1.1.0-unificada) | Escritorio, shell, navegador y Freedoom en una sola ISO. |
-| [v1.2.0](https://github.com/Paola0601/ProyectoFinalSistemasOperativos/tree/v1.2.0) | Entrega de defensa con FAT32 en el arranque normal, Pinky interactivo y traza de deadlocks. |
+| [v1.2.0](https://github.com/Paola0601/ProyectoFinalSistemasOperativos/tree/v1.2.0) | Hito con FAT32 en el arranque normal, Pinky interactivo y traza de deadlocks. |
 
 ## Validación y documentación
 
