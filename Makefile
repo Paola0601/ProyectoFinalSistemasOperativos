@@ -81,6 +81,12 @@ endif
 
 all: $(ISO)
 
+.PHONY: install
+install:
+	sudo apt-get update
+	sudo apt-get install gcc g++ binutils grub-common grub-pc-bin xorriso \
+		qemu-system-x86 qemu-system-gui python3 curl ca-certificates
+
 $(BUILD)/%.o: $(SRC)/%.c Makefile $(BUILD)/.freedoom-profile | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
